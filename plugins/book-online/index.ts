@@ -369,7 +369,7 @@ export function apply(ctx: Context): void {
     <aside class="dc-summary">
       <h2>${e(texts['booking.step3.summary'] ?? '')}</h2>
       <dl>
-        <dt>${e(texts['treatments.title'] ?? UI[locale].treatmentLabel ?? '')}</dt><dd>${e(summary.treatment)}</dd>
+        <dt>${e(UI[locale].treatmentLabel ?? '')}</dt><dd>${e(summary.treatment)}</dd>
         <dt>${e(texts['booking.step2.practitioner'] ?? '')}</dt><dd>${e(summary.practitioner)}</dd>
         <dt>${e(texts['booking.step2.date'] ?? '')}</dt><dd>${e(summary.date)}</dd>
         <dt>${e(UI[locale].timeLabel ?? '')}</dt><dd>${e(summary.time)}</dd>
@@ -420,7 +420,7 @@ export function apply(ctx: Context): void {
 <section class="dc-section" style="padding-top:0"><div class="dc-wrap" style="max-width:820px">
   <h2>${e(texts['booking.confirmed.details'] ?? '')}</h2>
   <dl class="dc-detail-list">
-    <div><dt>${e(texts['treatments.title'] ?? UI[locale].treatmentLabel ?? '')}</dt><dd>${e(treatment === undefined ? '' : treatmentName(treatment, locale))}</dd></div>
+    <div><dt>${e(UI[locale].treatmentLabel ?? '')}</dt><dd>${e(treatment === undefined ? '' : treatmentName(treatment, locale))}</dd></div>
     <div><dt>${e(texts['booking.step2.practitioner'] ?? '')}</dt><dd>${e(await practitionerName(record.practitionerId, locale, texts))}</dd></div>
     <div><dt>${e(texts['booking.step2.date'] ?? '')}</dt><dd>${e(practice.dateLabel(record.date, locale))}</dd></div>
     <div><dt>${e(UI[locale].timeLabel ?? '')}</dt><dd>${e(practice.formatTime(record.startMin))}-${e(practice.formatTime(record.startMin + record.durationMin))}</dd></div>
@@ -528,7 +528,7 @@ export function apply(ctx: Context): void {
   ${errorBox(options.errors ?? [])}
   <dl class="dc-detail-list">
     <div><dt>${e(texts['booking.confirmed.reference'] ?? '')}</dt><dd>${e(record.reference)}</dd></div>
-    <div><dt>${e(texts['treatments.title'] ?? UI[locale].treatmentLabel ?? '')}</dt><dd>${e(treatment === undefined ? '' : treatmentName(treatment, locale))}</dd></div>
+    <div><dt>${e(UI[locale].treatmentLabel ?? '')}</dt><dd>${e(treatment === undefined ? '' : treatmentName(treatment, locale))}</dd></div>
     <div><dt>${e(texts['booking.step2.practitioner'] ?? '')}</dt><dd>${e(await practitionerName(record.practitionerId, locale, texts))}</dd></div>
     <div><dt>${e(texts['booking.step2.date'] ?? '')}</dt><dd>${e(practice.dateLabel(record.date, locale))}, ${e(practice.formatTime(record.startMin))}-${e(practice.formatTime(record.startMin + record.durationMin))}</dd></div>
     <div><dt>${e(UI[locale].statusLabel ?? 'Status')}</dt><dd>${e(statusText)}</dd></div>

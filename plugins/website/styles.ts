@@ -69,7 +69,8 @@ p{ margin: 0 0 1em; }
   .dc-header .dc-cta{ display:none; }
 }
 @media (max-width: 560px){
-  .dc-brand span{ font-size:1rem; }
+  .dc-brand span{ font-size:.94rem; white-space:nowrap; }
+  .dc-brand small{ font-size:.62rem; }
   .dc-header .dc-lang{ display:none; }
 }
 
@@ -103,7 +104,8 @@ p{ margin: 0 0 1em; }
 .dc-hero h1{ color:#fff; max-width: 16ch; font-size: clamp(2.5rem, 5.6vw, 4.4rem); margin-bottom:.55rem; text-shadow: 0 2px 24px rgba(0,0,0,.25); }
 .dc-hero-sub{ max-width: 54ch; font-size: clamp(1.03rem, 1.4vw, 1.16rem); color: rgba(255,255,255,.92); margin-bottom: 1.6rem; }
 .dc-hero-ctas{ display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; }
-.dc-hero-call{ display:inline-flex; align-items:center; gap:.5rem; color:#fff; font-weight:600; text-decoration:none; padding:.8rem .4rem; }
+.dc-hero-call{ display:inline-flex; align-items:center; gap:.5rem; color:#fff; font-weight:600; text-decoration:none; padding:.8rem .4rem; white-space:nowrap; }
+.dc-hero-call svg{ width:20px; height:20px; flex:none; }
 .dc-hero-call:hover{ text-decoration:underline; }
 .dc-hero-video-btn{ position:absolute; right: clamp(1rem, 3vw, 2rem); bottom: clamp(1rem, 3vw, 2rem); z-index:2; text-align:right; }
 .dc-hero-video-btn .dc-video-note{ display:block; margin-top:.4rem; font-size:.72rem; color: rgba(255,255,255,.75); max-width: 260px; }
@@ -166,7 +168,8 @@ a.dc-treatment:hover{ border-color: var(--primary); box-shadow: var(--shadow); }
 
 /* Hero pills / trust */
 .dc-trust{ display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap:1px; background: var(--border); border:1px solid var(--border); border-radius: var(--radius); overflow:hidden; }
-.dc-trust > div{ background: var(--surface); padding:1.1rem 1.25rem; display:flex; gap:.75rem; align-items:flex-start; }
+.dc-trust > div{ background: var(--surface); padding:1.1rem 1.25rem; display:flex; gap:.85rem; align-items:flex-start; }
+.dc-trust svg{ width:26px; height:26px; flex:none; color: var(--primary); margin-top:.15rem; }
 .dc-trust strong{ display:block; font-size:.97rem; }
 .dc-trust span{ font-size:.86rem; color: var(--muted); }
 
@@ -218,6 +221,7 @@ a.dc-treatment:hover{ border-color: var(--primary); box-shadow: var(--shadow); }
 .dc-map-facade{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.7rem; padding: 2rem; text-align:center; min-height: 320px; background:
   radial-gradient(circle at 30% 30%, var(--primary-soft), transparent 60%), var(--surface-2); }
 .dc-map-facade p{ margin:0; color: var(--muted); font-size:.9rem; max-width: 46ch; }
+.dc-map-facade svg{ width:34px; height:34px; color: var(--primary); }
 
 /* Step list */
 .dc-steps{ counter-reset: step; display:grid; gap:1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); list-style:none; padding:0; margin:0; }
@@ -286,4 +290,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible{ border-color:
 .dc-equip h3{ font-size:1.08rem; }
 .dc-equip p{ color: var(--muted); font-size:.94rem; margin:0; }
 .dc-visually-hidden{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+
+/* Mobile hero and controls, last so they win over the base rules */
+@media (max-width: 720px){
+  .dc-hero{ min-height: 0; }
+  .dc-hero-in{ padding: 3.2rem 0 2.6rem; }
+  .dc-hero-video-btn{ position: static; text-align: left; margin-top: 1rem; }
+  .dc-hero-video-btn .dc-video-note{ max-width: none; }
+}
 `

@@ -305,3 +305,30 @@ test('admin forms refuse a foreign origin (csrf)', async () => {
   })
   assert.equal(foreign.status, 403)
 })
+
+test('the admin replaces the hero YouTube link and the home page uses it at once', async () => {
+  const app = await booted()
+  const cookie = await setupAdmin(app)
+  const before = await app.root.router.request('/', { headers: { cookie: 'consent=v1-1' } })
+  assert.match(await before.text(), /youtube-nocookie\.com\/embed\/jCv3VOH2HHE/)
+
+  const saved = await post(app, '/admin/hero', { youtubeUrl: 'https://www.youtube.com/watch?v=abcdefghijk' }, cookie)
+  assert.equal(saved.status, 303)
+  assert.match(saved.headers.get('location') ?? '', /ok=/)
+  assert.equal((await app.root.practice.hero()).youtubeUrl, 'https://www.youtube.com/watch?v=abcdefghijk')
+  const after = await app.root.router.request('/', { headers: { cookie: 'consent=v1-1' } })
+  assert.match(await after.text(), /youtube-nocookie\.com\/embed\/abcdefghijk/)
+
+  const invalid = await post(app, '/admin/hero', { youtubeUrl: 'https://example.com/not-a-video' }, cookie)
+  assert.match(invalid.headers.get('location') ?? '', /error=/)
+  assert.equal((await app.root.practice.hero()).youtubeUrl, 'https://www.youtube.com/watch?v=abcdefghijk')
+
+  const cleared = await post(app, '/admin/hero', { youtubeUrl: '' }, cookie)
+  assert.equal(cleared.status, 303)
+  assert.equal((await app.root.practice.hero()).kind, 'none')
+  const plain = await app.root.router.request('/', { headers: { cookie: 'consent=v1-1' } })
+  assert.doesNotMatch(await plain.text(), /youtube-nocookie\.com\/embed/)
+
+  const dashboard = await get(app, '/admin', cookie)
+  assert.match(await dashboard.text(), /Hero-Video der Startseite/)
+})

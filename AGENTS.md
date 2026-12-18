@@ -141,28 +141,29 @@ The door is a command in this folder, `.acryl/bin/acryl`, that lets you look at 
 - Every verb takes `--json`. The exit code is 0 for done, 1 when the verb failed, 2 for a usage error and 3 when no app is running in this folder.
 - `plugin add plugins/<name>` checks the plugin, installs it and makes it live without a restart (the `extensions` plugin does this; every template that has the door has it, in development only: it is left out with `NODE_ENV=production`). `tool call` reaches only the tools on the door's allowlist (empty by default). On Windows the command is `.acryl\bin\acryl.cmd`.
 
-## This app (notes): accounts, sessions, a database
+## This app (dental-clinic): website, booking and practice admin
 
-A Cordis app: `blend.yaml` lists the plugins that are mounted (`@acryldev/router`, `@acryldev/db-sqlite`, `routes`, `@acryldev/node-server`), `src/app.ts` is the one file that names the SQLite provider, and `src/routes.ts` is the app's own plugin: it builds the app on the `db` port and mounts it.
+A Cordis app composed from `blend.yaml`: `db` on SQLite, the services `practice`, `content`, `booking`,
+`mail`, `reminders`, `auth` and `legal`, then the screens `website`, `book-online`, `admin`,
+`admin-bookings` and `admin-schedule`, and `routes` for `/health`. Every feature is its own plugin
+folder under `plugins/` with a row in `blend.yaml`.
 
-- **The dependency rule:** only `src/app.ts` (the `opener` in `package.json`) imports the provider. Every other file takes a `Db` (`import type { Db } from '../plugins/db/src/index.ts'`) as an argument and never imports `node:sqlite`, `pg`, another driver or `@acryldev/db-sqlite`. `npm test` and `npm run check` run `acrylblends check-deps`, which names the file and line of a violation; do not move the `opener` entry to silence it.
-- `src/db.ts`: `notesStore(db)`, the queries for notes. Every `db` call returns a promise: `await` it. Use `?` bindings, never string-built SQL. The database is `data/notes.sqlite` (or the file `$NOTES_DB` names), opened by the `db` row with `migrations/` applied on start. See `docs/framework/guides/data.md`.
-- `migrations/`: the shape of the database, one numbered file per change (`001-notes.sql`). A file that has run is never edited; a change is the next file (`002-name.sql`).
-- `src/auth.ts`: scrypt password hashes (`node:crypto`) and the `sessions` table; the cookie `sid` holds a random token.
-- `src/schema.ts`: the rules for a note and for credentials. The HTML forms and the JSON API both use `checkNote`.
-- `src/views.tsx`: the pages, as JSX components rendered to strings, and the small script for the instant filter.
-- `src/client/`: client components, with their own `tsconfig.json` (browser types). `counter.tsx` is the live character counter. `clientModules` in `notes-app.ts` compiles them when the browser asks; `npm run build` compiles them once into `dist/client` for production. See `docs/framework/guides/client-modules.md`.
-- `src/notes-app.ts`: `createApp(db)` (pages and forms, csrf on) and `createApi(db)` (the JSON API under `/api/notes`, chained so `testClient` is typed).
-- `test/notes.test.ts`: a test for every route. It boots the whole app on a database file in a throwaway home (`createApp` of `src/app.ts` with `database`) and takes `app.root.db`. A form POST in a test needs `origin: 'http://localhost'` (csrf) and the `sid` cookie from sign up.
-- Forms answer an invalid input with status 400 and the same page with the messages; a successful POST redirects with 303.
-- To add a column or a table: write the next migration (`migrations/002-name.sql`), then change `notesStore`, `checkNote`, the form and the list in `views.tsx`, and the tests. Do not edit `001-notes.sql`.
+- `migrations/001-dental-clinic.sql` is the shape of the database; a change is the next numbered file, never an edit.
+- `plugins/practice`: settings (practice facts, booking settings, hero video), opening hours, closures, practitioners, schedules, breaks, blocks, treatments, and the Vienna wall-clock helpers. Other plugins use `ctx.practice` and the type-only import from `plugins/practice/index.ts`.
+- `plugins/content`: `catalog.ts` holds every public text in German and English; `ctx.content.all(locale)` reads them, `text(key, locale)` one.
+- `plugins/booking/domain.ts` is the pure free-slot engine (no database, no process time zone; Europe/Vienna wall clock). `service.ts` is the booking lifecycle: request, accept, cancel, move, complete, no-show, hold expiry after `holdHours`, the day-before reminder, emails, and the conflict-safe transaction. `seed.ts` adds the fictional demo bookings.
+- `plugins/mail`: email templates DE/EN, `.ics` (Europe/Vienna VTIMEZONE), and three providers: WebBoxes mail connector (`WEBBOXES_BROKER_URL` + `WEBBOXES_BOX_TOKEN`), SMTP (`EMAIL_*` or `SMTP_*`), else the local outbox. Every mail is recorded in `mail_outbox`.
+- `plugins/legal`: cookie consent (`consent` cookie, `v1-0` essential only / `v1-1` external media). The website gates the YouTube hero and the OpenStreetMap map on it.
+- `plugins/website`: layout, all public pages (German at `/`, English at `/en`), SEO, sitemap, robots, `/api/consent`, favicon and hero poster.
+- `plugins/book-online`: `/termin` and `/en/booking`, details, confirmation, manage (cancel and reschedule) and the calendar download. Validation lives in the booking service, with its messages surfaced through the content keys.
+- `plugins/admin` (shell, sign-in, first-run setup, dashboard and the hero YouTube link), `admin-bookings` (day/week/list, detail actions, new booking), `admin-schedule` (opening hours, closures, blocks, practitioner schedules). Admin forms need `origin: 'http://localhost'` in tests (csrf).
+- Tests are `test/*.test.ts` with node:test; `test/support.ts` boots the whole app on a fresh SQLite file in a throwaway home. Never use the process time zone for appointment logic: pass explicit dates/times or `ctx.practice.nowParts`. `npm run test:tz` runs the suite under TZ=UTC, America/Los_Angeles and Asia/Tokyo.
+- Gallery screenshots: `BASE_URL=http://127.0.0.1:3345 node scripts/screenshots.mjs` writes `docs/*.png` and `docs/screenshots.json` from a running app through headless Chrome (CDP).
 
 ## Before you ship
 
-Read `docs/framework/getting-started/deploy.md`. In short:
-
-- Install with `npm ci --omit=dev`, run `npm run build` (it compiles `src/client` once; with `NODE_ENV=production` only `dist/client` is served), and start with `NODE_ENV=production npm start` (`typescript` stays a runtime dependency: it compiles the `.tsx` pages at start).
-- The app listens on `127.0.0.1`; set `HOST=0.0.0.0` only in a container. `PORT` chooses the port.
-- Put the SQLite file outside the code folder (`NOTES_DB=/var/lib/notes/notes.sqlite`) and back it up.
-- Behind an HTTPS reverse proxy set `TRUST_PROXY=1` and `PUBLIC_ORIGIN=https://your.site`, or the cookie is not `Secure` and csrf refuses form posts.
-- `npm test` includes a test that starts the server and stops it with SIGTERM; keep it passing if you change `src/main.ts`.
+- Install `npm ci --omit=dev`, start with `NODE_ENV=production npm start` (`typescript` stays a runtime dependency: it compiles `.tsx` at start). `PORT` chooses the port; listen on `127.0.0.1` unless `HOST=0.0.0.0` in a container.
+- Put the SQLite file outside the code folder (`DENTAL_DB=/var/lib/dental/dental.sqlite`) and back it up.
+- Behind an HTTPS reverse proxy set `TRUST_PROXY=1` and `PUBLIC_ORIGIN=https://your.site`, so cookies are `Secure`, csrf accepts form posts and links in emails are absolute.
+- Mail: the outbox is the default and nothing leaves the server; on WebBoxes a box's broker credential selects the mail connector (Gmail connected for the organization and allowed for the box with "may send"); otherwise set the SMTP environment variables.
+- `npm test` includes `test/server.test.ts`, which starts the real server and stops it with SIGTERM and SIGINT; keep it passing if you change `src/main.ts`.

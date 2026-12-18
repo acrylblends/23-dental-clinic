@@ -65,7 +65,7 @@ export function apply(ctx: Context): void {
       .join('')
     const closureRows = closures.length === 0
       ? '<tr><td colspan="4" class="ad-empty">Keine Sperren eingetragen.</td></tr>'
-      : closures.map((item) => `<tr><td><strong>${esc(item.dateFrom === item.dateTo ? item.dateFrom : `${item.dateFrom} – ${item.dateTo}`)}</strong></td><td>${esc(item.label)}</td><td></td><td><form method="post" action="/admin/zeiten/sperren/${String(item.id)}/loeschen" class="ad-inline-form"><button class="ad-btn ad-btn-outline ad-btn-sm" type="submit">Entfernen</button></form></td></tr>`).join('')
+      : closures.map((item) => `<tr><td><strong>${esc(item.dateFrom === item.dateTo ? item.dateFrom : `${item.dateFrom} – ${item.dateTo}`)}</strong></td><td>${esc(item.label)}</td><td style="text-align:right"><form method="post" action="/admin/zeiten/sperren/${String(item.id)}/loeschen" class="ad-inline-form"><button class="ad-btn ad-btn-outline ad-btn-sm" type="submit">Entfernen</button></form></td></tr>`).join('')
     const practitionerName = (id: string | null) => (id === null ? 'Ganze Praxis' : practitioners.find((item) => item.id === id)?.name ?? id)
     const blockRows = blocks.length === 0
       ? '<tr><td colspan="5" class="ad-empty">Keine Sperren bei einzelnen Behandler:innen oder der ganzen Praxis.</td></tr>'
@@ -90,7 +90,7 @@ export function apply(ctx: Context): void {
 
       <section class="ad-card">
         <h2>Urlaub, Feiertage &amp; Schließtage</h2>
-        <div class="ad-table-wrap" style="margin-bottom:1rem"><table class="ad-table"><thead><tr><th>Zeitraum</th><th>Bezeichnung</th><th></th><th></th></tr></thead><tbody>${closureRows}</tbody></table></div>
+        <div class="ad-table-wrap" style="margin-bottom:1rem"><table class="ad-table"><thead><tr><th>Zeitraum</th><th>Bezeichnung</th><th></th></tr></thead><tbody>${closureRows}</tbody></table></div>
         <form method="post" action="/admin/zeiten/sperren" class="ad-form-row">
           <div class="ad-field"><label for="cl-from">Von</label><input id="cl-from" type="date" name="dateFrom" required value="${today}"></div>
           <div class="ad-field"><label for="cl-to">Bis</label><input id="cl-to" type="date" name="dateTo" required value="${today}"></div>

@@ -308,11 +308,12 @@ export function apply(ctx: Context): void {
 
   app.get('/', shell.guard(), async (c) => {
     const user = c.get('user')
-    const [info, practices, treatments, settings] = await Promise.all([
+    const [info, practices, treatments, settings, hero] = await Promise.all([
       ctx.practice.info(),
       ctx.practice.practitioners({ activeOnly: true }),
       ctx.practice.treatments(),
       ctx.practice.bookingSettings(),
+      ctx.practice.hero(),
     ])
     const today = ctx.practice.today()
     const weekEnd = ctx.practice.addDays(today, 7)
@@ -335,8 +336,9 @@ export function apply(ctx: Context): void {
       provider === 'outbox'
         ? { kind: 'info', text: 'E-Mail-Versand: lokaler Ausgang. Es wird nichts versendet; SMTP oder der WebBoxes-Mail-Connector übernehmen den Versand, sobald sie eingerichtet sind.' }
         : { kind: 'ok', text: `E-Mail-Versand aktiv über ${provider === 'webboxes' ? 'den WebBoxes-Mail-Connector' : 'SMTP'}.` }
+    const shortDate = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`
     const bookingRow = (item: (typeof all)[number], showDate: boolean) => `<tr>
-      <td>${showDate ? esc(ctx.practice.dateLabel(item.date, 'de')) : ''}<strong>${esc(ctx.practice.formatTime(item.startMin))}</strong></td>
+      <td><strong>${esc(ctx.practice.formatTime(item.startMin))}</strong><small>${showDate ? esc(shortDate(item.date)) : ''}</small></td>
       <td><a href="/admin/termine/${esc(item.id)}"><strong>${esc(item.patientName)}</strong></a><small>${esc(item.patientPhone)}</small></td>
       <td>${esc(treatmentName(item.treatmentId))}<small>${esc(nameOf(item.practitionerId))}</small></td>
       <td><span class="ad-badge ad-badge-${item.status}">${esc(statusLabel[item.status] ?? item.status)}</span></td>
@@ -353,7 +355,7 @@ export function apply(ctx: Context): void {
         <div class="ad-card"><p style="color:var(--muted);margin:0">Bestätigt in 7 Tagen</p><h2 style="font-size:2rem;margin:.2rem 0 0">${String(upcoming.length)}</h2></div>
       </div>
       <div class="ad-notice ad-notice-${mailNotice.kind}">${esc(mailNotice.text)}</div>
-      <div class="ad-grid ad-grid-2">
+      <div class="ad-grid">
         <section class="ad-card">
           <div class="ad-actions" style="justify-content:space-between;margin-bottom:.5rem"><h2 style="margin:0">Offene Anfragen</h2><a class="ad-btn ad-btn-outline ad-btn-sm" href="/admin/termine?view=list&status=requested">Alle anzeigen</a></div>
           ${pending.length === 0 ? '<p class="ad-empty">Keine offenen Anfragen.</p>' : `<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Termin</th><th>Patient:in</th><th>Behandlung</th><th>Status</th><th></th></tr></thead><tbody>${pending.slice(0, 8).map((item) => bookingRow(item, true)).join('')}</tbody></table></div>`}
@@ -364,6 +366,15 @@ export function apply(ctx: Context): void {
         </section>
       </div>
       <section class="ad-card">
+        <h2>Hero-Video der Startseite</h2>
+        <p style="color:var(--muted)">Ein YouTube-Link wird nach der Einwilligung zu externen Medien als stummer, wiederholter Hintergrund im Seitenkopf abgespielt. Leer speichern entfernt das Video und zeigt nur die gestaltete Fläche.</p>
+        <form method="post" action="/admin/hero" class="ad-form-row">
+          <div class="ad-field" style="flex:3 1 320px"><label for="hero-url">YouTube-Link</label><input id="hero-url" type="url" name="youtubeUrl" value="${esc(hero.kind === 'youtube' ? hero.youtubeUrl : '')}" placeholder="https://youtu.be/..."></div>
+          <div><button class="ad-btn ad-btn-primary" type="submit">Video speichern</button></div>
+        </form>
+        <p style="color:var(--muted);margin:.6rem 0 0;font-size:.82rem">Aktuell: ${hero.kind === 'youtube' ? `YouTube · ${esc(hero.youtubeUrl)}` : hero.kind === 'file' ? `Datei · ${esc(hero.file)}` : 'kein Video'}</p>
+      </section>
+      <section class="ad-card">
         <h2>Nächste Schritte</h2>
         <div class="ad-actions">
           <a class="ad-btn ad-btn-outline" href="/admin/termine">Termine verwalten</a>
@@ -373,6 +384,21 @@ export function apply(ctx: Context): void {
         <p style="color:var(--muted);margin:.7rem 0 0;font-size:.84rem">Online-Anfragen werden bis zur Bestätigung ${String(settings.holdHours)} Stunden reserviert. ${settings.autoAccept ? 'Neue Anfragen werden automatisch bestätigt.' : 'Neue Anfragen bestätigt das Team von Hand.'}</p>
       </section>`
     return c.html(shell.layout({ request: c.req.raw, title: 'Übersicht', active: 'dashboard', user, body, notice: null }))
+  })
+
+  app.post('/hero', shell.guard(), async (c) => {
+    const form = await c.req.parseBody()
+    const url = formText(form, 'youtubeUrl').trim()
+    const youtube = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtu\.be\/[A-Za-z0-9_-]{11}|youtube(?:-nocookie)?\.com\/(?:watch\?[^\s]*v=|embed\/|shorts\/|live\/)[A-Za-z0-9_-]{11})/.test(url)
+    if (url !== '' && !youtube)
+      return c.redirect(shell.urlWithNotice('/admin', 'error', 'Bitte einen YouTube-Link eingeben (z. B. https://youtu.be/...).'), 303)
+    try {
+      await ctx.practice.saveHero(url === '' ? { kind: 'none', youtubeUrl: '' } : { kind: 'youtube', youtubeUrl: url })
+      return c.redirect(shell.urlWithNotice('/admin', 'ok', url === '' ? 'Hero-Video entfernt.' : 'YouTube-Link gespeichert. Der Hero zeigt das neue Video nach Zustimmung zu externen Medien.'), 303)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Der Link konnte nicht gespeichert werden.'
+      return c.redirect(shell.urlWithNotice('/admin', 'error', message), 303)
+    }
   })
 
   app.notFound((c) => {

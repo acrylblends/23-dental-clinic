@@ -177,7 +177,7 @@ export function apply(ctx: Context): void {
       </form>`
       content = `${listForm}<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Termin</th><th>Patient:in</th><th>Behandlung</th><th>Behandler:in</th><th>Status</th><th>Quelle</th><th></th></tr></thead><tbody>
         ${list.length === 0 ? '<tr><td colspan="7" class="ad-empty">Keine Termine im gewählten Zeitraum.</td></tr>' : list.map((item) => `<tr>
-          <td><strong>${esc(ctx.practice.dateLabel(item.date, 'de'))}</strong><small>${esc(ctx.practice.formatTime(item.startMin))}–${esc(ctx.practice.formatTime(item.startMin + item.durationMin))}</small></td>
+          <td><strong>${WEEKDAY_SHORT[ctx.practice.isoWeekday(item.date)] ?? ''} ${esc(item.date.slice(8, 10))}.${esc(item.date.slice(5, 7))}.${esc(item.date.slice(0, 4))}</strong><small>${esc(ctx.practice.formatTime(item.startMin))}–${esc(ctx.practice.formatTime(item.startMin + item.durationMin))}</small></td>
           <td><strong>${esc(item.patientName)}</strong><small>${esc(item.patientPhone)}</small><small>${esc(item.patientEmail)}</small></td>
           <td>${esc(treatmentName(treatments, item.treatmentId))}<small>${esc(item.reference)}</small></td>
           <td>${esc(practitionerName(item.practitionerId))}</td>
