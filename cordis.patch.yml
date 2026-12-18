@@ -9,7 +9,7 @@
         appBase: /app
     - id: app-plugins
       name: ./frame/app-plugins.mjs
-      isolate: {"extensions":true}
+      isolate: {"adminShell":true,"auth":true,"booking":true,"content":true,"extensions":true,"legal":true,"mail":true,"practice":true,"site":true}
     - id: app-routes
       name: ./src/frame.ts
     - id: acryl-router

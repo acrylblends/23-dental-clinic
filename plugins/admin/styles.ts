@@ -44,7 +44,7 @@ code{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9e
 .ad-side a{ color:#d9e8e4; text-decoration:none; }
 .ad-brand{ display:flex; align-items:center; gap:.6rem; font-family: var(--font-display); font-size:1.05rem; font-weight:600; color:#fff; padding:.2rem .4rem; }
 .ad-brand svg{ width:32px; height:32px; flex:none; }
-.ad-brand small{ display:block; font-family: var(--font); font-size:.66rem; letter-spacing:.09em; text-transform:uppercase; color:#93b3ad; font-weight:600; }
+.ad-brand small{ display:block; font-family: var(--font); font-size:.66rem; letter-spacing:.09em; text-transform:uppercase; color:#93b3ad; font-weight:600; white-space:nowrap; }
 .ad-nav{ display:flex; flex-direction:column; gap:.2rem; }
 .ad-nav a{ padding:.55rem .75rem; border-radius: 10px; font-weight:500; display:flex; align-items:center; gap:.55rem; }
 .ad-nav a:hover{ background: rgba(255,255,255,.08); }
@@ -152,6 +152,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible{ border-color:
 .ad-appt{ position:absolute; left:3px; right:3px; border-radius:8px; padding:.25rem .4rem; font-size:.76rem; line-height:1.25; text-decoration:none; color: var(--text); background: var(--primary-soft); border-left:3px solid var(--primary); overflow:hidden; display:block; }
 .ad-appt:hover{ filter: brightness(.97); box-shadow: var(--shadow); z-index: 3; }
 .ad-appt strong{ display:block; font-size:.78rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ad-appt-short{ display:flex; align-items:center; padding:0 .4rem; line-height:1; overflow:visible; }
+.ad-appt-short .ad-appt-line{ display:block; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.72rem; }
+.ad-appt-short .ad-appt-line strong{ display:inline; font-size:inherit; margin-right:.15rem; }
+.ad-appt-short .ad-appt-tip{ display:none; position:absolute; left:0; top:calc(100% + 4px); z-index:30; background: var(--text); color: var(--bg); padding:.3rem .55rem; border-radius:8px; font-size:.74rem; white-space:nowrap; box-shadow:var(--shadow); pointer-events:none; font-weight:500; }
+.ad-appt-short:hover, .ad-appt-short:focus-visible{ z-index:10; }
+.ad-appt-short:hover .ad-appt-tip, .ad-appt-short:focus-visible .ad-appt-tip{ display:block; }
 .ad-appt small{ display:block; color: var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ad-appt-requested{ background: var(--amber-soft); border-left-color: var(--amber); }
 .ad-appt-cancelled,.ad-appt-expired,.ad-appt-no_show{ background: var(--surface-2); border-left-color: var(--muted); opacity:.75; }

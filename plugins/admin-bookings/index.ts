@@ -211,7 +211,15 @@ export function apply(ctx: Context): void {
           .join('')
         const cards = appts
           .filter((item) => item.startMin >= DAY_START - 30 && item.startMin < DAY_END)
-          .map((item) => `<a class="ad-appt ad-appt-${esc(item.status)}" style="${slotStyle(item.startMin, item.durationMin)}" href="/admin/termine/${esc(item.id)}" title="${esc(`${ctx.practice.formatTime(item.startMin)} ${item.patientName} · ${treatmentName(treatments, item.treatmentId)} · ${STATUS_LABEL[item.status] ?? item.status}`)}"><strong>${esc(ctx.practice.formatTime(item.startMin))} ${esc(item.patientName)}</strong><small>${esc(treatmentName(treatments, item.treatmentId))}</small></a>`)
+          .map((item) => {
+            const time = ctx.practice.formatTime(item.startMin)
+            const treatment = treatmentName(treatments, item.treatmentId)
+            const full = `${time} ${item.patientName} · ${treatment} · ${STATUS_LABEL[item.status] ?? item.status}`
+            if (item.durationMin <= 30) {
+              return `<a class="ad-appt ad-appt-${esc(item.status)} ad-appt-short" style="${slotStyle(item.startMin, item.durationMin)}" href="/admin/termine/${esc(item.id)}" aria-label="${esc(full)}"><span class="ad-appt-line"><strong>${esc(time)}</strong> ${esc(item.patientName)} · ${esc(treatment)}</span><span class="ad-appt-tip" aria-hidden="true">${esc(full)}</span></a>`
+            }
+            return `<a class="ad-appt ad-appt-${esc(item.status)}" style="${slotStyle(item.startMin, item.durationMin)}" href="/admin/termine/${esc(item.id)}" title="${esc(full)}" aria-label="${esc(full)}"><strong>${esc(time)} ${esc(item.patientName)}</strong><small>${esc(treatment)}</small></a>`
+          })
           .join('')
         return `<div class="ad-sched-col" style="height:${String(DAY_HEIGHT)}px">${colBreaks}${colBlocks}${cards}</div>`
       })

@@ -332,3 +332,48 @@ test('the admin replaces the hero YouTube link and the home page uses it at once
   const dashboard = await get(app, '/admin', cookie)
   assert.match(await dashboard.text(), /Hero-Video der Startseite/)
 })
+
+test('a 15-minute appointment gets the one-line block with the full text on hover and focus', async () => {
+  const app = await booted()
+  const cookie = await setupAdmin(app)
+  await app.root.practice.saveTreatment({
+    id: 'kurztest',
+    slug: 'kurztest',
+    nameDe: 'Kurzbehandlung',
+    nameEn: 'Short treatment',
+    durationMin: 15,
+    bookableOnline: true,
+    emergency: false,
+    active: true,
+    sort: 99,
+  })
+  const date = await openDay(app, 2, 14)
+  await app.root.db.run('DELETE FROM bookings WHERE date = ?', date)
+  const availability = await app.root.booking.availability({ treatmentId: 'kurztest', practitionerId: 'muster', date })
+  assert.equal(availability.result.kind, 'ok')
+  const slot = availability.result.kind === 'ok' ? availability.result.slots.find((item) => item.startMin >= 9 * 60) : undefined
+  assert.ok(slot !== undefined)
+  const start = formatTime(slot!.startMin)
+  const created = await post(app, '/admin/termine', {
+    treatmentId: 'kurztest',
+    practitionerId: 'muster',
+    date,
+    start,
+    patientName: 'Kurz Gast',
+    patientPhone: '+43 660 555 0123',
+    patientEmail: 'kurz@example.com',
+    patientType: 'returning',
+    note: '',
+  }, cookie)
+  assert.equal(created.status, 303)
+  const html = await (await get(app, `/admin/termine?view=day&date=${date}`, cookie)).text()
+  const match = /<a class="ad-appt ad-appt-confirmed ad-appt-short"[^>]*>.*?<\/a>/s.exec(html)
+  assert.ok(match !== null, 'the 15-minute appointment uses the one-line short block')
+  const block = match![0]
+  assert.match(block, /ad-appt-line/)
+  assert.match(block, new RegExp(`<strong>${start}</strong> Kurz Gast · Kurzbehandlung`))
+  assert.match(block, new RegExp(`aria-label="${start} Kurz Gast · Kurzbehandlung · Bestätigt"`))
+  assert.match(block, /ad-appt-tip/)
+  assert.match(block, new RegExp(`ad-appt-tip" aria-hidden="true">${start} Kurz Gast · Kurzbehandlung · Bestätigt`))
+  assert.match(html, /\.ad-appt-short:hover \.ad-appt-tip, \.ad-appt-short:focus-visible \.ad-appt-tip\{ display:block; \}/)
+})

@@ -4,7 +4,7 @@ A dental practice as one ACRYL Blend: a public website in German (at `/`) and En
 
 The demo content is the fictional "Zahnarztpraxis Dr. Muster, Wien": every person, address, phone number, price and appointment is invented. No real patient data is used anywhere. The Blend is the template a real practice is built from: facts, texts, treatments and media are changed for the practice without editing code.
 
-Built on the ACRYL framework (create-blends 1.7.54, then 1.7.55 when published), one Cordis plugin per feature, SQLite through the `db` port.
+Built on the ACRYL framework (create-blends 1.7.55; the Blend carries the library plugins of @acryldev/blends 1.7.55), one Cordis plugin per feature, SQLite through the `db` port.
 
 ## What is in this first slice
 
