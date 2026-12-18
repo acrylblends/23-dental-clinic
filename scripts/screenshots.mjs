@@ -147,46 +147,6 @@ function parseDateLabelToIso(text, pattern) {
 }
 
 // ---------- run ----------
-const adminCookie = await loginOrSetup()
-const adminSid = adminCookie.replace(/^sid=/, '')
-
-// A demo request and its manage link, created through the public booking form.
-const freeDay = await findFreeDay('prophylaxe', 'any', 2)
-const freeSlot = freeDay.slots.find((slot) => slot >= '09:00') ?? freeDay.slots[0]
-const bookingResponse = await fetch(`${BASE}/termin/buchen`, {
-  method: 'POST',
-  headers: { origin: BASE, 'content-type': 'application/x-www-form-urlencoded' },
-  body: new URLSearchParams({
-    treatmentId: 'prophylaxe',
-    practitionerId: 'any',
-    date: freeDay.date,
-    start: freeSlot,
-    locale: 'de',
-    patientName: 'Clara Berger',
-    patientPhone: '+43 660 555 0199',
-    patientEmail: 'clara.berger@example.com',
-    patientType: 'new',
-    note: 'Bitte am Nachmittag, falls möglich.',
-    consent: 'on',
-  }),
-  redirect: 'manual',
-})
-if (bookingResponse.status !== 303) throw new Error(`demo booking failed: ${String(bookingResponse.status)}`)
-const confirmationPath = bookingResponse.headers.get('location') ?? ''
-const tokenMatch = /t=([A-Za-z0-9]+)/.exec(confirmationPath)
-const managePath = tokenMatch === null ? '' : `/termin/verwalten/${tokenMatch[1]}`
-const rescheduleDay = await findFreeDay('prophylaxe', 'muster', 4)
-const manageQueryPath = `${managePath}?date=${rescheduleDay.date}&practitioner=muster`
-
-// Admin: a date with seeded appointments and a pending request.
-const { text: listHtml } = await fetchText('/admin/termine?view=list&status=all', adminCookie)
-const detailIds = [...listHtml.matchAll(/\/admin\/termine\/([0-9a-f-]{36})/g)].map((match) => match[1])
-const seededId = detailIds.find((id) => !/^$/.test(id)) ?? ''
-const { text: seededDetail } = seededId === '' ? { text: '' } : await fetchText(`/admin/termine/${seededId}`, adminCookie)
-const seededDate = parseDateLabelToIso(seededDetail, /\/admin\/termine\?view=day&amp;date=(\d{4}-\d{2}-\d{2})/) ?? parseDateLabelToIso(seededDetail, /view=day&date=(\d{4}-\d{2}-\d{2})/) ?? freeDay.date
-const { text: pendingList } = await fetchText('/admin/termine?view=list&status=requested', adminCookie)
-const pendingId = [...pendingList.matchAll(/\/admin\/termine\/([0-9a-f-]{36})/g)].map((match) => match[1])[0] ?? seededId
-
 const browser = await launchChrome(Number(process.env.CDP_PORT ?? 9377))
 const screens = []
 const take = async (file, label, options = {}) => {
@@ -199,6 +159,50 @@ try {
   await browser.viewport(1440, 900, false)
   await browser.colorScheme('light')
   await browser.clearCookies()
+
+  // First-run setup page, before any admin account exists.
+  await browser.goto('/admin/einrichten')
+  await take('admin-setup-light-1440.png', 'First-run setup: the one-time setup code is read from the box files or logs; the first admin account is created here', { fullPage: true })
+
+  const adminCookie = await loginOrSetup()
+  const adminSid = adminCookie.replace(/^sid=/, '')
+
+  // A demo request and its manage link, created through the public booking form.
+  const freeDay = await findFreeDay('prophylaxe', 'any', 2)
+  const freeSlot = freeDay.slots.find((slot) => slot >= '09:00') ?? freeDay.slots[0]
+  const bookingResponse = await fetch(`${BASE}/termin/buchen`, {
+    method: 'POST',
+    headers: { origin: BASE, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      treatmentId: 'prophylaxe',
+      practitionerId: 'any',
+      date: freeDay.date,
+      start: freeSlot,
+      locale: 'de',
+      patientName: 'Clara Berger',
+      patientPhone: '+43 660 555 0199',
+      patientEmail: 'clara.berger@example.com',
+      patientType: 'new',
+      note: 'Bitte am Nachmittag, falls möglich.',
+      consent: 'on',
+    }),
+    redirect: 'manual',
+  })
+  if (bookingResponse.status !== 303) throw new Error(`demo booking failed: ${String(bookingResponse.status)}`)
+  const confirmationPath = bookingResponse.headers.get('location') ?? ''
+  const tokenMatch = /t=([A-Za-z0-9]+)/.exec(confirmationPath)
+  const managePath = tokenMatch === null ? '' : `/termin/verwalten/${tokenMatch[1]}`
+  const rescheduleDay = await findFreeDay('prophylaxe', 'muster', 4)
+  const manageQueryPath = `${managePath}?date=${rescheduleDay.date}&practitioner=muster`
+
+  // Admin: a date with seeded appointments and a pending request.
+  const { text: listHtml } = await fetchText('/admin/termine?view=list&status=all', adminCookie)
+  const detailIds = [...listHtml.matchAll(/\/admin\/termine\/([0-9a-f-]{36})/g)].map((match) => match[1])
+  const seededId = detailIds.find((id) => !/^$/.test(id)) ?? ''
+  const { text: seededDetail } = seededId === '' ? { text: '' } : await fetchText(`/admin/termine/${seededId}`, adminCookie)
+  const seededDate = parseDateLabelToIso(seededDetail, /\/admin\/termine\?view=day&amp;date=(\d{4}-\d{2}-\d{2})/) ?? parseDateLabelToIso(seededDetail, /view=day&date=(\d{4}-\d{2}-\d{2})/) ?? freeDay.date
+  const { text: pendingList } = await fetchText('/admin/termine?view=list&status=requested', adminCookie)
+  const pendingId = [...pendingList.matchAll(/\/admin\/termine\/([0-9a-f-]{36})/g)].map((match) => match[1])[0] ?? seededId
 
   // Home with the cookie banner (first visit), then without it.
   await browser.goto('/')
@@ -299,6 +303,8 @@ try {
   await take('admin-staff-schedule-light-1440.png', 'One practitioner\'s working hours and breaks (Europe/Vienna wall clock)', { fullPage: true })
   await browser.goto('/admin/leistungen')
   await take('admin-treatments-light-1440.png', 'Treatments admin: every treatment with duration, cost note, online booking and order, and the editor behind each one', { fullPage: true })
+  await browser.goto('/admin/einstellungen/behandler/muster')
+  await take('admin-practitioners-light-1440.png', 'A practitioner profile: name, role and biography in German and English, allowed treatments, order and active switch', { fullPage: true })
   await browser.goto('/admin/inhalte')
   await take('admin-content-light-1440.png', 'Content admin: every page and text grouped, the hero video source (YouTube link, uploaded file or none), start second and loop', { fullPage: true })
   await browser.goto('/admin/inhalte?gruppe=startseite')
@@ -306,7 +312,7 @@ try {
   await browser.goto('/admin/vorschlaege')
   await take('admin-proposals-light-1440.png', 'Agent proposals: each change waits here with its old and new text until a team member approves or rejects it')
   await browser.goto('/admin/einstellungen')
-  await take('admin-settings-light-1440.png', 'Settings: practice and legal facts, booking rules, and team accounts', { fullPage: true })
+  await take('admin-settings-light-1440.png', 'Settings: practice and legal facts, practitioner profiles, booking rules, and team accounts', { fullPage: true })
 
   // Admin on a phone and in dark mode.
   await browser.viewport(390, 844, true)

@@ -4,6 +4,8 @@ A dental practice as one ACRYL Blend: a public website in German (at `/`) and En
 
 The demo content is the fictional "Zahnarztpraxis Dr. Muster, Wien": every person, address, phone number, price and appointment is invented. No real patient data is used anywhere. The Blend is the template a real practice is built from: facts, texts, treatments and media are changed for the practice without editing code.
 
+**Setting up a practice:** [Einrichtung auf Deutsch](docs/setup-de.md) · [Setup in English](docs/setup-en.md) - a step-by-step guide with screenshots (create the box, read the setup code, create the admin, enter facts, hours, team and treatments, load the hero video, accept the first booking) for setting up a practice in 2 to 3 hours.
+
 Built on the ACRYL framework (create-blends 1.7.55; the Blend carries the library plugins of @acryldev/blends 1.7.55), one Cordis plugin per feature, SQLite through the `db` port.
 
 ## What is in this Blend
@@ -15,11 +17,11 @@ Built on the ACRYL framework (create-blends 1.7.55; the Blend carries the librar
 - **Reminders** (`reminders`): a timer runs the time-driven work (`ctx.booking.tick`) on start and every minute: release expired holds, send the day-before reminder once per confirmed booking.
 - **Content and media admin** (`admin-content`): `/admin/inhalte` edits every page and text in German and English by group, live at once; the hero section takes a YouTube link, an uploaded mp4/webm (up to 25 MB, stored in the app home `media/` folder and served with byte ranges) or none, with start second and loop; `/admin/vorschlaege` shows the agent's proposals with old and new value and approves (publishes or applies) or rejects them.
 - **Treatments admin** (`admin-treatments`): `/admin/leistungen` edits each treatment's German and English name and description, duration, cost note, online booking, emergency-only, active and order, and adds new treatments.
-- **Settings and team** (`admin-settings`): `/admin/einstellungen` edits the practice facts and legal fields (imprint, contact, map coordinates), the booking rules (lead time, horizon, slot step, hold hours, reminder days, auto-accept) and creates team accounts with a role; new accounts can sign in at once.
+- **Settings and team** (`admin-settings`): `/admin/einstellungen` edits the practice facts and legal fields (imprint, contact, map coordinates), the practitioner profiles (name, title, roles, focus areas and biographies in German and English, allowed treatments, order, active), the booking rules (lead time, horizon, slot step, hold hours, reminder days, auto-accept), creates team accounts with a role (new accounts can sign in at once), and removes the seeded fictional demo appointments without touching real ones.
 - **Agent tools** (`agent-tools`): the same five operations, `site.overview`, `site.get_content`, `site.list_proposals`, `site.propose_content_change` and `site.propose_settings_change`, reach agents two ways. A WebBoxes box agent sees them through `blend.yaml` `spec.offers.operations` (`app_actions`, then `app_do` POST to `/app/operations/<name>` with a JSON body). The ACRYL frame chat agent gets them as DSH tools (`site_overview`, `site_get_content`, ...) in the frame's `tools` registry. The read operations return the site, content, treatments and settings; the propose operations store pending proposals in `proposals`, at most 50 pending at once, with at most 20000 characters per content value (300 per setting). Nothing the agent proposes is public until a signed-in person approves it in `/admin/vorschlaege`; the agent cannot publish, change bookings, read patient data or manage accounts.
 - **Who may call the HTTP operations**: only the WebBoxes broker (its `webboxes-org` envelope header, which the public gate strips from every visitor request) or the box agent's direct loopback call inside the box; every other request gets 401. Outside WebBoxes (local development and the app's own server) the operations are off unless `DENTAL_OPERATIONS_TOKEN` is set, and then only a request with that token (`Authorization: Bearer <token>` or `x-dental-operations-token`, compared in constant time) is accepted. The operations answer at `/operations/<name>` on the app's own server and at `/app/operations/<name>` inside the frame or a box.
 
-Not yet built: incoming mail to a box's own address through `box_mail_set` (which goes to the box's agent), editing the other images and their alt texts, a self-service password reset, and per-treatment practitioner qualification editing in the admin (the data model has `treatment_ids` on practitioners from the seed).
+Not yet built: incoming mail to a box's own address through `box_mail_set` (which goes to the box's agent), editing the other images and their alt texts, a self-service password reset, deleting accounts, and adding further practitioner profiles beyond editing and deactivating the three existing ones.
 
 ## Plugins
 
@@ -41,7 +43,7 @@ Every feature is a folder `plugins/<name>/` with a row in `blend.yaml`:
 | `admin-schedule` | Opening hours, closures, blocks, practitioner schedules and breaks |
 | `admin-treatments` | Treatments list and editor |
 | `admin-content` | Text editor DE/EN, hero video source and upload, proposals approval |
-| `admin-settings` | Practice and legal facts, booking rules, team accounts |
+| `admin-settings` | Practice and legal facts, practitioner profiles, booking rules, team accounts, demo booking cleanup |
 | `agent-tools` | Agent read tools and change proposals waiting for a person's approval |
 
 The library plugins (`db`, `db-sqlite`, `router`, `node-server`, `door`, `extensions`, `manifest`, `node-server`, `page`, `plugin-share`, `sandbox`, `save`, `web-server`) come from the create-blends template.
@@ -71,14 +73,15 @@ Data lives in the app home (`.acrylblends/` in the app folder) and the SQLite fi
 | `DENTAL_SETUP_CODE` | Use this value as the one-time first-run setup code instead of a generated one (before the first account exists) |
 | `DENTAL_OPERATIONS_TOKEN` | Outside WebBoxes, enable the HTTP agent operations only for requests presenting this token |
 
-`SETUP-CODE.txt` is listed in `.gitignore`; it is never committed or included in an export.
 | `PUBLIC_ORIGIN` | Public address such as `https://praxis.example` for canonical links, sitemap and links in emails |
 | `TRUST_PROXY=1` | Behind an HTTPS reverse proxy: secure cookies and forwarded origin |
 | `REMINDER_INTERVAL_MS` | Interval of the reminder and hold-expiry pass (default 60000) |
 | `WEBBOXES_BROKER_URL`, `WEBBOXES_BOX_TOKEN` | Set by a WebBoxes box; selects the WebBoxes mail connector |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_SECURE`, `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_SENDER` (or `SMTP_*`) | SMTP fallback when no box credential is present |
 
-The demo database seeds itself on first start: the demo practice, three practitioners, nine treatments, opening hours, schedules with lunch breaks, Austrian holidays and closures, a demo block, the content catalog and a set of fictional demo bookings on the next open days. To start over, stop the app and delete the SQLite file.
+`SETUP-CODE.txt` is listed in `.gitignore`; it is never committed or included in an export.
+
+The demo database seeds itself on first start: the demo practice, three practitioners, nine treatments, opening hours, schedules with lunch breaks, Austrian holidays and closures, a demo block, the content catalog and a set of fictional demo bookings on the next open days. The demo bookings are removed in the admin under Einstellungen > Demo-Daten (or by deleting the SQLite file to start over; stop the app first).
 
 ## The hero video
 
@@ -97,9 +100,9 @@ In `/admin/inhalte` the hero source can be switched to an uploaded mp4 or webm f
 
 ## Tests and screenshots
 
-`npm test` boots the whole app in process on a fresh SQLite file and covers: the availability engine (durations, window edges, breaks, practice-wide breaks, blocks, closures, weekends, lead time, hold rules, "any" and qualifications, DST spring-forward and fall-back in Europe/Vienna, independent of the process time zone), booking lifecycle and emails, simultaneous requests for one slot (service and HTTP), hold expiry, the day-before reminder, validation, the manage token and calendar file, team accounts, every public page in both languages, cookie consent and consent-gated media, sitemap and robots, the admin first-run setup and sign-in, all booking actions, staff booking, schedule/closure/block edits, the hero video link, the content editor, the hero upload and streamed media byte ranges, treatments editing, practice and booking settings, team accounts, the setup code (missing, wrong, lockout, accepted, single use, env override, box workspace file), the agent tools and their HTTP operations (401 without or with a wrong credential, broker envelope, loopback rules, token, 50 pending cap, size limits), and the proposals approval flow. `test/server.test.ts` starts the real server on a port and stops it with SIGTERM and SIGINT.
+`npm test` boots the whole app in process on a fresh SQLite file and covers: the availability engine (durations, window edges, breaks, practice-wide breaks, blocks, closures, weekends, lead time, hold rules, "any" and qualifications, DST spring-forward and fall-back in Europe/Vienna, independent of the process time zone), booking lifecycle and emails, simultaneous requests for one slot (service and HTTP), hold expiry, the day-before reminder, validation, the manage token and calendar file, team accounts, every public page in both languages, cookie consent and consent-gated media, sitemap and robots, the admin first-run setup and sign-in, all booking actions, staff booking, schedule/closure/block edits, the hero video link, the content editor, the hero upload and streamed media byte ranges, treatments editing, practice and booking settings, team accounts, practitioner profile editing (public team page and allowed treatments), demo booking cleanup, the setup code (missing, wrong, lockout, accepted, single use, env override, box workspace file), the agent tools and their HTTP operations (401 without or with a wrong credential, broker envelope, loopback rules, token, 50 pending cap, size limits), and the proposals approval flow. `test/server.test.ts` starts the real server on a port and stops it with SIGTERM and SIGINT.
 
-Screenshots are taken from a running app with headless Chrome over the DevTools protocol (`scripts/screenshots.mjs`): `docs/screenshot.png` is the card image and `docs/screenshots.json` lists the gallery (home in light and dark, the video after consent, every public page, the booking steps and manage pages, the admin views, phone 390 px and desktop 1440 px).
+Screenshots are taken from a running app with headless Chrome over the DevTools protocol (`scripts/screenshots.mjs`): `docs/screenshot.png` is the card image and `docs/screenshots.json` lists the gallery (45 screens: home in light and dark, the video after consent, every public page, the booking steps and manage pages, the admin views including first-run setup and a practitioner profile, phone 390 px and desktop 1440 px). The setup guides [docs/setup-de.md](docs/setup-de.md) and [docs/setup-en.md](docs/setup-en.md) use the same images.
 
 ## Credits
 

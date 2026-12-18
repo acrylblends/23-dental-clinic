@@ -1,6 +1,10 @@
 {
   "screens": [
     {
+      "file": "admin-setup-light-1440.png",
+      "caption": "First-run setup: the one-time setup code is read from the box files or logs; the first admin account is created here"
+    },
+    {
       "file": "home-first-visit-1440.png",
       "caption": "Home on a first visit: the hero, the practice promise and the cookie banner (essential storage only; external media is off until agreed)"
     },
@@ -145,6 +149,10 @@
       "caption": "Treatments admin: every treatment with duration, cost note, online booking and order, and the editor behind each one"
     },
     {
+      "file": "admin-practitioners-light-1440.png",
+      "caption": "A practitioner profile: name, role and biography in German and English, allowed treatments, order and active switch"
+    },
+    {
       "file": "admin-content-light-1440.png",
       "caption": "Content admin: every page and text grouped, the hero video source (YouTube link, uploaded file or none), start second and loop"
     },
@@ -158,7 +166,7 @@
     },
     {
       "file": "admin-settings-light-1440.png",
-      "caption": "Settings: practice and legal facts, booking rules, and team accounts"
+      "caption": "Settings: practice and legal facts, practitioner profiles, booking rules, and team accounts"
     },
     {
       "file": "admin-dashboard-light-390.png",
