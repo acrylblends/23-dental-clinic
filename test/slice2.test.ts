@@ -351,3 +351,68 @@ test('practice facts, booking rules and team accounts are edited in the settings
   void existsSync
   void join
 })
+
+test('practitioner profiles and allowed treatments are edited in the settings', async () => {
+  const app = await booted()
+  const cookie = await setupAdmin(app)
+  assert.match(await (await get(app, '/admin/einstellungen', cookie)).text(), /Behandler:innen/)
+  const form = await get(app, '/admin/einstellungen/behandler/huber', cookie)
+  assert.equal(form.status, 200)
+  const saved = await post(app, '/admin/einstellungen/behandler/huber', {
+    name: 'Mag. Clara Wagner', title: 'Prophylaxe-Fachkraft', roleDe: 'Prophylaxe', roleEn: 'Prophylaxis',
+    specialtyDe: 'Professionelle Zahnreinigung', specialtyEn: 'Professional cleaning',
+    bioDe: 'Neue Vita.', bioEn: 'New bio.', treatmentIds: 'prophylaxe', sort: '3', active: '1',
+  }, cookie)
+  assert.equal(saved.status, 303)
+  const huber = await app.root.practice.practitioner('huber')
+  assert.equal(huber?.name, 'Mag. Clara Wagner')
+  assert.deepEqual(huber?.treatmentIds, ['prophylaxe'])
+  assert.match(await (await get(app, '/team')).text(), /Mag\. Clara Wagner/)
+  assert.match(await (await app.root.router.request('/en/team')).text(), /Professional cleaning/)
+  const off = await post(app, '/admin/einstellungen/behandler/berger', {
+    name: 'Dr. Lukas Berger', title: 'Zahnarzt', roleDe: 'Zahnarzt', roleEn: 'Dentist',
+    specialtyDe: '', specialtyEn: '', bioDe: '', bioEn: '', sort: '2',
+  }, cookie)
+  assert.equal(off.status, 303)
+  assert.doesNotMatch(await (await get(app, '/team')).text(), /Lukas Berger/)
+  assert.match(await (await get(app, '/admin/einstellungen', cookie)).text(), /Inaktiv/)
+  await app.root.db.run('DELETE FROM bookings')
+  const date = await openDay(app, 2)
+  const forHygiene = await app.root.booking.availability({ treatmentId: 'prophylaxe', date })
+  const forCheck = await app.root.booking.availability({ treatmentId: 'kontrolle', date })
+  assert.ok(forHygiene.practitioners.some((item) => item.id === 'huber'))
+  assert.ok(!forCheck.practitioners.some((item) => item.id === 'huber'))
+  assert.equal((await get(app, '/admin/einstellungen/behandler/unbekannt', cookie)).status, 404)
+})
+
+test('demo bookings can be removed in the settings without touching real bookings or sending mail', async () => {
+  const app = await booted()
+  const cookie = await setupAdmin(app)
+  const before = await app.root.booking.list({ status: 'all' })
+  const demoIds = new Set(before.map((item) => item.id))
+  assert.ok(before.some((item) => item.reference.startsWith('DM-D')), 'the seed created demo bookings')
+  // A real staff booking made before the cleanup must stay.
+  const date = await openDay(app, 2)
+  const avail = await app.root.booking.availability({ treatmentId: 'kontrolle', practitionerId: 'muster', date })
+  assert.equal(avail.result.kind, 'ok')
+  const startMin = avail.result.kind === 'ok' ? avail.result.slots[0]!.startMin : 0
+  await app.root.booking.create({
+    treatmentId: 'kontrolle', practitionerId: 'muster', date, start: formatTime(startMin),
+    patientName: 'Echte Patientin', patientPhone: '+43 660 555 0188', patientEmail: 'echt@example.com',
+    isNewPatient: false, note: '', consent: true, locale: 'de',
+  }, { source: 'staff' })
+  const outboxBefore = await app.root.db.all<{ count: number }>('SELECT COUNT(*) AS count FROM mail_outbox')
+  const page = await get(app, '/admin/einstellungen', cookie)
+  assert.match(await page.text(), /Demo-Termine entfernen/)
+  const removed = await post(app, '/admin/einstellungen/demo-termine/entfernen', {}, cookie)
+  assert.equal(removed.status, 303)
+  assert.match(removed.headers.get('location') ?? '', /ok=/)
+  const after = await app.root.booking.list({ status: 'all' })
+  assert.equal(after.some((item) => demoIds.has(item.id)), false)
+  assert.equal(after.some((item) => item.patientName === 'Echte Patientin'), true)
+  const outboxAfter = await app.root.db.all<{ count: number }>('SELECT COUNT(*) AS count FROM mail_outbox')
+  assert.equal(outboxAfter[0]?.count, outboxBefore[0]?.count)
+  const again = await post(app, '/admin/einstellungen/demo-termine/entfernen', {}, cookie)
+  assert.equal(again.status, 303)
+  assert.equal((await app.root.booking.list({ status: 'all' })).some((item) => demoIds.has(item.id)), false)
+})

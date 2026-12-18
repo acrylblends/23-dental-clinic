@@ -190,12 +190,12 @@ ${THEME_SCRIPT}
 <body>
 <div class="ad-shell">
   <aside class="ad-side">
-    <a class="ad-brand" href="/admin">${BRAND}<span>Praxisverwaltung<small>Dr. Muster · Wien</small></span></a>
+    <a class="ad-brand" href="/admin">${BRAND}<span>Praxisverwaltung<small>Praxisteam</small></span></a>
     <nav class="ad-nav" aria-label="Verwaltung">${this.navHtml(active, false)}</nav>
     <div class="ad-side-foot">
       <span>${esc(user.name !== '' ? user.name : user.email)}</span>
       <form method="post" action="/admin/abmelden"><button type="submit">Abmelden</button></form>
-      <span>© ${String(year)} · Demo-Praxis</span>
+      <span>© ${String(year)} · Praxisverwaltung</span>
     </div>
   </aside>
   <div class="ad-main">
@@ -235,7 +235,7 @@ ${THEME_SCRIPT}
 <body>
 <div class="ad-center">
   <div class="ad-login-card">
-    <span class="ad-brand">${BRAND}<span>Praxisverwaltung<small>Dr. Muster · Wien</small></span></span>
+    <span class="ad-brand">${BRAND}<span>Praxisverwaltung<small>Praxisteam</small></span></span>
     ${body}
   </div>
 </div>

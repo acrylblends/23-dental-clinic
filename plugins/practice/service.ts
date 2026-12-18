@@ -381,6 +381,75 @@ export class PracticeService {
     return merged
   }
 
+  /** Saves a practitioner's public profile and what they may treat; the id must already exist. */
+  async savePractitioner(input: {
+    id: string
+    name?: string
+    title?: string
+    roleDe?: string
+    roleEn?: string
+    specialtyDe?: string
+    specialtyEn?: string
+    bioDe?: string
+    bioEn?: string
+    treatmentIds?: readonly string[]
+    sort?: number
+    active?: boolean
+  }): Promise<Practitioner> {
+    const existing = await this.practitioner(input.id)
+    if (existing === undefined) throw new PracticeError('not-found', 'Diese:r Behandler:in existiert nicht.')
+    const pick = (value: unknown, fallback: string): string => (typeof value === 'string' ? value.trim() : fallback)
+    const next: Practitioner = {
+      id: existing.id,
+      name: pick(input.name, existing.name),
+      title: pick(input.title, existing.title),
+      roleDe: pick(input.roleDe, existing.roleDe),
+      roleEn: pick(input.roleEn, existing.roleEn),
+      specialtyDe: pick(input.specialtyDe, existing.specialtyDe),
+      specialtyEn: pick(input.specialtyEn, existing.specialtyEn),
+      bioDe: pick(input.bioDe, existing.bioDe),
+      bioEn: pick(input.bioEn, existing.bioEn),
+      treatmentIds: input.treatmentIds === undefined ? existing.treatmentIds : [...new Set(input.treatmentIds)],
+      sort: input.sort ?? existing.sort,
+      active: input.active ?? existing.active,
+    }
+    if (next.name.length < 2 || next.name.length > 120) throw new PracticeError('invalid', 'Der Name ist erforderlich (höchstens 120 Zeichen).')
+    for (const [label, value, max] of [
+      ['Titel', next.title, 120],
+      ['Rolle (Deutsch)', next.roleDe, 200],
+      ['Rolle (English)', next.roleEn, 200],
+      ['Schwerpunkt (Deutsch)', next.specialtyDe, 300],
+      ['Schwerpunkt (English)', next.specialtyEn, 300],
+      ['Lebenslauf (Deutsch)', next.bioDe, 4000],
+      ['Lebenslauf (English)', next.bioEn, 4000],
+    ] as const) {
+      if (value.length > max) throw new PracticeError('invalid', `${label} ist zu lang (höchstens ${String(max)} Zeichen).`)
+    }
+    if (!Number.isInteger(next.sort)) throw new PracticeError('invalid', 'Die Reihenfolge muss eine ganze Zahl sein.')
+    const treatments = await this.treatments()
+    for (const treatmentId of next.treatmentIds) {
+      if (!treatments.some((item) => item.id === treatmentId))
+        throw new PracticeError('invalid', `Unbekannte Behandlung: ${treatmentId}.`)
+    }
+    await this.db.run(
+      `UPDATE practitioners SET name = ?, title = ?, role_de = ?, role_en = ?, specialty_de = ?, specialty_en = ?, bio_de = ?, bio_en = ?,
+         treatment_ids = ?, sort = ?, active = ? WHERE id = ?`,
+      next.name,
+      next.title,
+      next.roleDe,
+      next.roleEn,
+      next.specialtyDe,
+      next.specialtyEn,
+      next.bioDe,
+      next.bioEn,
+      JSON.stringify(next.treatmentIds),
+      next.sort,
+      next.active ? 1 : 0,
+      next.id,
+    )
+    return next
+  }
+
   // ---- opening hours ----
   async openingHours(): Promise<OpeningRule[]> {
     const rows = await this.db.all<{ weekday: number; start_min: number; end_min: number }>(
