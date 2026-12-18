@@ -33,14 +33,6 @@ function formText(form: Record<string, unknown>, key: string): string {
   return ''
 }
 
-function originOf(request: Request): string {
-  const configured = (process.env.PUBLIC_ORIGIN ?? '').trim()
-  if (configured !== '') return configured.replace(/\/+$/, '')
-  const url = new URL(request.url)
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host
-  const proto = request.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')
-  return `${proto}://${host}`
-}
 
 function shortDate(practice: PracticeService, date: string, locale: Locale = 'de'): string {
   const label = practice.dateLabel(date, locale)
@@ -304,9 +296,9 @@ export function apply(ctx: Context): void {
           consent: 'staff',
           locale: 'de',
         },
-        { source: 'staff', baseUrl: originOf(c.req.raw) },
+        { source: 'staff', baseUrl: shell.baseUrl(c.req.raw) },
       )
-      return c.redirect(shell.urlWithNotice(`/admin/termine/${created.id}`, 'ok', 'Termin angelegt und bestätigt.'), 303)
+      return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${created.id}`, 'ok', 'Termin angelegt und bestätigt.'), 303)
     } catch (error) {
       const message = error instanceof BookingError ? error.message : 'Der Termin konnte nicht angelegt werden.'
       const body = `<div class="ad-page-head"><div><h1>Neuer Termin</h1></div></div>${await newFormHtml(values, message)}`
@@ -412,26 +404,26 @@ export function apply(ctx: Context): void {
     app.post(`/termine/:id/${path}`, shell.guard(), async (c) => {
       const id = c.req.param('id') ?? ''
       const record = await booking.get(id)
-      if (record === undefined) return c.redirect(shell.urlWithNotice('/admin/termine', 'error', 'Dieser Termin existiert nicht.'), 303)
+      if (record === undefined) return shell.redirect(c, shell.urlWithNotice('/admin/termine', 'error', 'Dieser Termin existiert nicht.'), 303)
       const actor = `staff:${c.get('user').email}`
       try {
         const message = await handler(c, record, actor)
-        return c.redirect(shell.urlWithNotice(`/admin/termine/${record.id}`, 'ok', message), 303)
+        return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${record.id}`, 'ok', message), 303)
       } catch (error) {
-        if (error instanceof BookingError) return c.redirect(shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', error.message), 303)
+        if (error instanceof BookingError) return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', error.message), 303)
         throw error
       }
     })
   }
 
   action('annehmen', async (_c, record, actor) => {
-    await booking.accept(record.id, actor, { baseUrl: originOf(_c.req.raw) })
+    await booking.accept(record.id, actor, { baseUrl: shell.baseUrl(_c.req.raw) })
     return 'Anfrage bestätigt. Die Patient:in hat eine Bestätigungs-E-Mail erhalten.'
   })
 
   action('stornieren', async (c, record, actor) => {
     const form = await c.req.parseBody()
-    await booking.cancel(record.id, actor, { reason: formText(form, 'reason'), baseUrl: originOf(c.req.raw) })
+    await booking.cancel(record.id, actor, { reason: formText(form, 'reason'), baseUrl: shell.baseUrl(c.req.raw) })
     return 'Termin abgesagt. Die Patient:in hat eine Absage-E-Mail erhalten.'
   })
 
@@ -448,7 +440,7 @@ export function apply(ctx: Context): void {
   app.post('/termine/:id/verschieben', shell.guard(), async (c) => {
     const id = c.req.param('id') ?? ''
     const record = await booking.get(id)
-    if (record === undefined) return c.redirect(shell.urlWithNotice('/admin/termine', 'error', 'Dieser Termin existiert nicht.'), 303)
+    if (record === undefined) return shell.redirect(c, shell.urlWithNotice('/admin/termine', 'error', 'Dieser Termin existiert nicht.'), 303)
     const form = await c.req.parseBody()
     const date = formText(form, 'date')
     const startMin = practice.parseTime(formText(form, 'start'))
@@ -456,13 +448,13 @@ export function apply(ctx: Context): void {
     const practitionerId = formText(form, 'practitionerId') || record.practitionerId
     const actor = `staff:${c.get('user').email}`
     if (startMin === undefined || !practice.isValidDate(date)) {
-      return c.redirect(shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', 'Bitte ein gültiges Datum und eine Uhrzeit (HH:MM) wählen.'), 303)
+      return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', 'Bitte ein gültiges Datum und eine Uhrzeit (HH:MM) wählen.'), 303)
     }
     try {
-      await booking.move(record.id, { date, startMin, treatmentId, practitionerId }, actor, { baseUrl: originOf(c.req.raw) })
-      return c.redirect(shell.urlWithNotice(`/admin/termine/${record.id}`, 'ok', 'Termin verschoben. Die Patient:in hat eine E-Mail erhalten.'), 303)
+      await booking.move(record.id, { date, startMin, treatmentId, practitionerId }, actor, { baseUrl: shell.baseUrl(c.req.raw) })
+      return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${record.id}`, 'ok', 'Termin verschoben. Die Patient:in hat eine E-Mail erhalten.'), 303)
     } catch (error) {
-      if (error instanceof BookingError) return c.redirect(shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', error.message), 303)
+      if (error instanceof BookingError) return shell.redirect(c, shell.urlWithNotice(`/admin/termine/${record.id}`, 'error', error.message), 303)
       throw error
     }
   })

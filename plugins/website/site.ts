@@ -44,6 +44,32 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char)
 }
 
+/** The prefix the app is mounted under when the frame or a WebBoxes box serves it (`/app`); empty on its own server. */
+export function requestPrefix(request: Request): string {
+  const pathname = new URL(request.url).pathname
+  return pathname === '/app' || pathname.startsWith('/app/') ? '/app' : ''
+}
+
+/** Rewrites root-relative href, action, src, poster and CSS url('/...') to live under the mount prefix. */
+export function withPrefix(html: string, prefix: string): string {
+  if (prefix === '') return html
+  return html
+    .replace(/(\s(?:href|action|src|poster))="\/(?!\/)/g, `$1="${prefix}/`)
+    .replace(/url\((['"])\/(?!\/)/g, `url($1${prefix}/`)
+}
+
+/** The public origin, https for a public host even behind a TLS proxy that does not forward the protocol header. */
+export function publicOriginOf(request: Request): string {
+  const configured = (process.env.PUBLIC_ORIGIN ?? '').trim()
+  if (configured !== '') return configured.replace(/\/+$/, '')
+  const url = new URL(request.url)
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host
+  const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+  const local = host.startsWith('localhost') || host.startsWith('127.') || host.startsWith('[::1]') || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+  const proto = forwarded !== undefined && forwarded !== '' ? forwarded : url.protocol === 'https:' ? 'https' : local ? 'http' : 'https'
+  return `${proto}://${host}`
+}
+
 /** Replaces {placeholder} tokens in a content text. */
 export function fill(text: string, values: Record<string, string | number>): string {
   let result = text
@@ -117,12 +143,7 @@ export class SiteService {
 
   /** The site's public origin, for canonical links, sitemaps and emails. */
   originOf(request: Request): string {
-    const configured = (process.env.PUBLIC_ORIGIN ?? '').trim()
-    if (configured !== '') return configured.replace(/\/+$/, '')
-    const url = new URL(request.url)
-    const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host
-    const proto = request.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')
-    return `${proto}://${host}`
+    return publicOriginOf(request)
   }
 
   consentOf(request: Request): Consent {
@@ -231,10 +252,11 @@ export class SiteService {
     const { request, locale, texts, info, opening, active, altPath, title, body, jsonLd, noindex } = input
     const origin = this.originOf(request)
     const consent = this.consentOf(request)
+    const prefix = requestPrefix(request)
     const pathname = new URL(request.url).pathname
     const url = `${origin}${pathname}`
     const other = locale === 'de' ? 'en' : 'de'
-    const alternate = `${origin}${altPath}`
+    const alternate = `${origin}${prefix}${altPath}`
     const description = input.description ?? texts['site.description'] ?? ''
     const fullTitle = title === '' ? info.name : `${title} · ${info.name}`
     const navItems: Array<[PageKey, string]> = [
@@ -262,7 +284,7 @@ export class SiteService {
       : `<aside class="dc-cookie" role="region" aria-label="${escapeHtml(texts['legal.cookies.title'] ?? 'Cookies')}"><p>${escapeHtml(texts['legal.cookies.bannerText'] ?? '')} <a href="${this.href(locale, 'cookies')}">${escapeHtml(texts['legal.cookies.more'] ?? '')}</a></p><div class="dc-cookie-actions"><form method="post" action="/api/consent"><input type="hidden" name="choice" value="essential"><input type="hidden" name="redirect" value="${escapeHtml(pathname)}"><button class="dc-btn dc-btn-outline dc-btn-sm" type="submit">${escapeHtml(texts['legal.cookies.rejectAll'] ?? '')}</button></form><form method="post" action="/api/consent"><input type="hidden" name="choice" value="all"><input type="hidden" name="redirect" value="${escapeHtml(pathname)}"><button class="dc-btn dc-btn-primary dc-btn-sm" type="submit">${escapeHtml(texts['legal.cookies.acceptAll'] ?? '')}</button></form></div></aside>`
     const footerHours = this.hoursList(opening, locale)
     const year = new Date().getFullYear()
-    return `<!doctype html>
+    const html = `<!doctype html>
 <html lang="${locale === 'de' ? 'de-AT' : 'en'}">
 <head>
 <meta charset="utf-8">
@@ -357,5 +379,6 @@ ${cookieHtml}
 </script>
 </body>
 </html>`
+    return withPrefix(html, prefix)
   }
 }

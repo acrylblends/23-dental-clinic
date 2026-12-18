@@ -52,11 +52,50 @@ export class AdminShell {
   }
 
   /** A new Acryl app for an admin plugin: csrf, trailing-slash redirect, error handling and basic headers. */
+  /** The prefix the app is mounted under when the frame or a WebBoxes box serves it (`/app`); empty on its own server. */
+  prefixOf(request: Request): string {
+    const pathname = new URL(request.url).pathname
+    return pathname === '/app' || pathname.startsWith('/app/') ? '/app' : ''
+  }
+
+  /** The public origin of a request: https for a public host behind a TLS proxy that does not forward the protocol. */
+  originOf(request: Request): string {
+    const configured = (process.env.PUBLIC_ORIGIN ?? '').trim()
+    if (configured !== '') return configured.replace(/\/+$/, '')
+    const url = new URL(request.url)
+    const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? url.host
+    const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+    const local = host.startsWith('localhost') || host.startsWith('127.') || host.startsWith('[::1]') || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    const proto = forwarded !== undefined && forwarded !== '' ? forwarded : url.protocol === 'https:' ? 'https' : local ? 'http' : 'https'
+    return `${proto}://${host}`
+  }
+
+  /** The public address with the mount prefix, for links in emails. */
+  baseUrl(request: Request): string {
+    return `${this.originOf(request)}${this.prefixOf(request)}`
+  }
+
+  /** A redirect that keeps the app's mount prefix. */
+  redirect(c: RouteContext<AdminEnv>, path: string, status = 303): Response {
+    return c.redirect(path.startsWith('/') ? `${this.prefixOf(c.req.raw)}${path}` : path, status as 302)
+  }
+
+  private prefixLinks(html: string, prefix: string): string {
+    if (prefix === '') return html
+    return html.replace(/(\s(?:href|action))="\/(?!\/)/g, `$1="${prefix}/`)
+  }
+
   createApp(): Acryl<AdminEnv> {
     const app = new Acryl<AdminEnv>()
     const publicOrigin = process.env.PUBLIC_ORIGIN
     app.use(trimTrailingSlash())
-    app.use(csrf(publicOrigin !== undefined && publicOrigin !== '' ? { origin: [publicOrigin.replace(/\/+$/, '')] } : undefined))
+    app.use(
+      csrf(
+        publicOrigin !== undefined && publicOrigin !== ''
+          ? { origin: [publicOrigin.replace(/\/+$/, '')] }
+          : { origin: (origin, c) => origin === this.originOf(c.req.raw) || origin === new URL(c.req.url).origin },
+      ),
+    )
     app.use(async (c, next) => {
       await next()
       c.res.headers.set('x-content-type-options', 'nosniff')
@@ -79,17 +118,17 @@ export class AdminShell {
   /** Middleware: sends visitors without a session to sign in, or to the first-run setup when no account exists yet. */
   guard(): MiddlewareHandler<AdminEnv> {
     return async (c, next) => {
-      if ((await this.auth.userCount()) === 0) return c.redirect('/admin/einrichten')
+      const prefix = this.prefixOf(c.req.raw)
+      if ((await this.auth.userCount()) === 0) return c.redirect(`${prefix}/admin/einrichten`)
       const user = await this.userOf(c)
-      if (user === undefined) return c.redirect('/admin/anmeldung')
+      if (user === undefined) return c.redirect(`${prefix}/admin/anmeldung`)
       c.set('user', user)
       await next()
     }
   }
 
   cookieSecure(c: RouteContext): boolean {
-    const url = new URL(c.req.url)
-    return url.protocol === 'https:' || (process.env.TRUST_PROXY === '1' && c.req.header('x-forwarded-proto') === 'https')
+    return this.originOf(c.req.raw).startsWith('https:')
   }
 
   setSession(c: RouteContext, token: string): void {
@@ -133,7 +172,8 @@ export class AdminShell {
   layout(input: AdminPageInput): string {
     const { request, title, active, user, body, notice } = input
     const year = new Date().getFullYear()
-    return `<!doctype html>
+    const prefix = this.prefixOf(request)
+    const html = `<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -172,11 +212,13 @@ ${THEME_SCRIPT}
 ${THEME_TOGGLE}
 </body>
 </html>`
+    return this.prefixLinks(html, prefix)
   }
 
   /** The centred card used by the sign-in and first-run setup pages. */
-  publicLayout(title: string, body: string): string {
-    return `<!doctype html>
+  publicLayout(request: Request, title: string, body: string): string {
+    const prefix = this.prefixOf(request)
+    const html = `<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -195,6 +237,7 @@ ${THEME_SCRIPT}
 </div>
 </body>
 </html>`
+    return this.prefixLinks(html, prefix)
   }
 }
 
@@ -221,8 +264,8 @@ export function apply(ctx: Context): void {
   const app = shell.createApp()
 
   app.get('/anmeldung', async (c) => {
-    if ((await ctx.auth.userCount()) === 0) return c.redirect('/admin/einrichten')
-    if ((await shell.userOf(c)) !== undefined) return c.redirect('/admin')
+    if ((await ctx.auth.userCount()) === 0) return shell.redirect(c, '/admin/einrichten')
+    if ((await shell.userOf(c)) !== undefined) return shell.redirect(c, '/admin')
     const error = c.req.query('error')
     const body = `
     <h1>Anmeldung</h1>
@@ -234,7 +277,7 @@ export function apply(ctx: Context): void {
       <button class="ad-btn ad-btn-primary ad-btn-block" type="submit">Anmelden</button>
     </form>
     <p style="margin:1rem 0 0;font-size:.85rem"><a href="/">← Zur Website</a></p>`
-    return c.html(shell.publicLayout('Anmeldung', body))
+    return c.html(shell.publicLayout(c.req.raw, 'Anmeldung', body))
   })
 
   app.post('/anmeldung', async (c) => {
@@ -249,21 +292,21 @@ export function apply(ctx: Context): void {
         <div class="ad-field"><label for="login-password">Passwort</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div>
         <button class="ad-btn ad-btn-primary ad-btn-block" type="submit">Anmelden</button>
       </form>`
-      return c.html(shell.publicLayout('Anmeldung', body), 401)
+      return c.html(shell.publicLayout(c.req.raw, 'Anmeldung', body), 401)
     }
     shell.setSession(c, await ctx.auth.startSession(user.id))
-    return c.redirect('/admin', 303)
+    return shell.redirect(c, '/admin', 303)
   })
 
   app.post('/abmelden', async (c) => {
     const token = getCookie(c, SESSION_COOKIE)
     if (token !== undefined) await ctx.auth.endSession(token)
     shell.clearSession(c)
-    return c.redirect('/admin/anmeldung', 303)
+    return shell.redirect(c, '/admin/anmeldung', 303)
   })
 
   app.get('/einrichten', async (c) => {
-    if ((await ctx.auth.userCount()) > 0) return c.redirect('/admin/anmeldung')
+    if ((await ctx.auth.userCount()) > 0) return shell.redirect(c, '/admin/anmeldung')
     const body = `
     <h1>Praxisverwaltung einrichten</h1>
     <p style="color:var(--muted)">Legen Sie das erste Team-Konto an. Es ist der Administrator und kann später weitere Konten verwalten.</p>
@@ -274,11 +317,11 @@ export function apply(ctx: Context): void {
       <div class="ad-field"><label for="setup-password2">Passwort wiederholen</label><input id="setup-password2" name="password2" type="password" autocomplete="new-password" required minlength="8"></div>
       <button class="ad-btn ad-btn-primary ad-btn-block" type="submit">Konto anlegen und anmelden</button>
     </form>`
-    return c.html(shell.publicLayout('Einrichten', body))
+    return c.html(shell.publicLayout(c.req.raw, 'Einrichten', body))
   })
 
   app.post('/einrichten', async (c) => {
-    if ((await ctx.auth.userCount()) > 0) return c.redirect('/admin/anmeldung')
+    if ((await ctx.auth.userCount()) > 0) return shell.redirect(c, '/admin/anmeldung')
     const form = await c.req.parseBody()
     const password = formText(form, 'password')
     const password2 = formText(form, 'password2')
@@ -293,13 +336,13 @@ export function apply(ctx: Context): void {
         <div class="ad-field"><label for="setup-password2">Passwort wiederholen</label><input id="setup-password2" name="password2" type="password" required minlength="8"></div>
         <button class="ad-btn ad-btn-primary ad-btn-block" type="submit">Konto anlegen und anmelden</button>
       </form>`
-      return c.html(shell.publicLayout('Einrichten', body), 400)
+      return c.html(shell.publicLayout(c.req.raw, 'Einrichten', body), 400)
     }
     if (password !== password2) return failure('Die beiden Passwörter stimmen nicht überein.')
     try {
       const user = await ctx.auth.createUser({ email: formText(form, 'email'), password, name: formText(form, 'name'), role: 'admin' })
       shell.setSession(c, await ctx.auth.startSession(user.id))
-      return c.redirect('/admin', 303)
+      return shell.redirect(c, '/admin', 303)
     } catch (error) {
       if (error instanceof Error) return failure(error.message)
       throw error
@@ -391,13 +434,13 @@ export function apply(ctx: Context): void {
     const url = formText(form, 'youtubeUrl').trim()
     const youtube = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:youtu\.be\/[A-Za-z0-9_-]{11}|youtube(?:-nocookie)?\.com\/(?:watch\?[^\s]*v=|embed\/|shorts\/|live\/)[A-Za-z0-9_-]{11})/.test(url)
     if (url !== '' && !youtube)
-      return c.redirect(shell.urlWithNotice('/admin', 'error', 'Bitte einen YouTube-Link eingeben (z. B. https://youtu.be/...).'), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin', 'error', 'Bitte einen YouTube-Link eingeben (z. B. https://youtu.be/...).'), 303)
     try {
       await ctx.practice.saveHero(url === '' ? { kind: 'none', youtubeUrl: '' } : { kind: 'youtube', youtubeUrl: url })
-      return c.redirect(shell.urlWithNotice('/admin', 'ok', url === '' ? 'Hero-Video entfernt.' : 'YouTube-Link gespeichert. Der Hero zeigt das neue Video nach Zustimmung zu externen Medien.'), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin', 'ok', url === '' ? 'Hero-Video entfernt.' : 'YouTube-Link gespeichert. Der Hero zeigt das neue Video nach Zustimmung zu externen Medien.'), 303)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Der Link konnte nicht gespeichert werden.'
-      return c.redirect(shell.urlWithNotice('/admin', 'error', message), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin', 'error', message), 303)
     }
   })
 

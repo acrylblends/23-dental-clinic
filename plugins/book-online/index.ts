@@ -96,6 +96,12 @@ const UI: Record<Locale, Record<string, string>> = {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
+/** The prefix the app is mounted under when the frame or a WebBoxes box serves it (`/app`); empty on its own server. */
+function prefixOf(request: Request): string {
+  const pathname = new URL(request.url).pathname
+  return pathname === '/app' || pathname.startsWith('/app/') ? '/app' : ''
+}
+
 function formField(form: Record<string, unknown>, name: string): string {
   const value = form[name]
   if (typeof value === 'string') return value
@@ -543,7 +549,13 @@ export function apply(ctx: Context): void {
     const locale = config.locale
     const app = new Acryl()
     app.use(trimTrailingSlash())
-    app.use(csrf(publicOrigin !== undefined && publicOrigin !== '' ? { origin: [publicOrigin.replace(/\/+$/, '')] } : undefined))
+    app.use(
+      csrf(
+        publicOrigin !== undefined && publicOrigin !== ''
+          ? { origin: [publicOrigin.replace(/\/+$/, '')] }
+          : { origin: (origin, c) => origin === site.originOf(c.req.raw) || origin === new URL(c.req.url).origin },
+      ),
+    )
 
     app.get('/', (c) => renderStepOneOrTwo(c, config))
     app.get(`/${config.details}`, async (c) => {
@@ -556,7 +568,7 @@ export function apply(ctx: Context): void {
       const treatment = slug === '' ? undefined : await practice.treatmentBySlug(slug)
       if (treatment === undefined || !treatment.bookableOnline || startMin === undefined || !practice.isValidDate(date)) {
         const url = new URL(c.req.url)
-        return c.redirect(`${bookingPath(locale)}${url.search}`, 303)
+        return c.redirect(`${prefixOf(c.req.raw)}${bookingPath(locale)}${url.search}`, 303)
       }
       const availability = await booking.availability({ treatmentId: treatment.id, practitionerId, date })
       if (availability.result.kind !== 'ok' || !availability.result.slots.some((slot) => slot.startMin === startMin)) {
@@ -618,9 +630,9 @@ export function apply(ctx: Context): void {
             consent: values.consent ? 'on' : '',
             locale,
           },
-          { source: 'online', baseUrl: data.origin },
+          { source: 'online', baseUrl: data.origin + prefixOf(c.req.raw) },
         )
-        return c.redirect(`${bookingPath(locale, config.confirm, encodeURIComponent(created.reference))}?t=${encodeURIComponent(created.manageToken)}`, 303)
+        return c.redirect(`${prefixOf(c.req.raw)}${bookingPath(locale, config.confirm, encodeURIComponent(created.reference))}?t=${encodeURIComponent(created.manageToken)}`, 303)
       } catch (error) {
         if (error instanceof BookingError) {
           if (error.code === 'conflict') return detailsAgain([texts['booking.error.slotTaken'] ?? UI[locale].slotTakenShort ?? ''], 409)
@@ -644,12 +656,13 @@ export function apply(ctx: Context): void {
 
     app.post(`/${config.manage}/:token/${config.cancel}`, async (c) => {
       const token = c.req.param('token')
-      const origin = site.originOf(c.req.raw)
+      const prefix = prefixOf(c.req.raw)
+      const origin = site.originOf(c.req.raw) + prefix
       const record = await booking.byToken(token)
       if (record === undefined) return renderManage(c, config, token)
       try {
         await booking.cancel(record.id, `patient:${token}`, { byPatient: true, baseUrl: origin })
-        return c.redirect(`${bookingPath(locale, config.manage, token)}?state=cancelled`, 303)
+        return c.redirect(`${prefix}${bookingPath(locale, config.manage, token)}?state=cancelled`, 303)
       } catch (error) {
         if (!(error instanceof BookingError)) throw error
         return renderManage(c, config, token, { errors: [error.message], status: 400 })
@@ -664,13 +677,14 @@ export function apply(ctx: Context): void {
       const date = formField(form, 'date')
       const startMin = practice.parseTime(formField(form, 'start'))
       const practitionerId = formField(form, 'practitionerId') || 'any'
-      const origin = site.originOf(c.req.raw)
+      const prefix = prefixOf(c.req.raw)
+      const origin = site.originOf(c.req.raw) + prefix
       if (startMin === undefined || !practice.isValidDate(date)) {
         return renderManage(c, config, token, { errors: [UI[locale].chooseSlot ?? ''], status: 400, queryDate: date, queryPractitioner: practitionerId })
       }
       try {
         await booking.move(record.id, { date, startMin, practitionerId }, `patient:${token}`, { byPatient: true, baseUrl: origin })
-        return c.redirect(`${bookingPath(locale, config.manage, token)}?state=moved`, 303)
+        return c.redirect(`${prefix}${bookingPath(locale, config.manage, token)}?state=moved`, 303)
       } catch (error) {
         if (!(error instanceof BookingError)) throw error
         const data = await pageTexts(locale, c.req.raw)
@@ -683,7 +697,7 @@ export function apply(ctx: Context): void {
       const raw = c.req.param('file') ?? ''
       if (!raw.toLowerCase().endsWith('.ics')) return c.text('Not found', 404)
       const token = raw.slice(0, -4)
-      const calendar = await booking.calendarForToken(token, new Date(), site.originOf(c.req.raw))
+      const calendar = await booking.calendarForToken(token, new Date(), site.originOf(c.req.raw) + prefixOf(c.req.raw))
       if (calendar === undefined) return c.text('Not found', 404)
       return c.body(calendar.content, 200, {
         'content-type': 'text/calendar; charset=utf-8',

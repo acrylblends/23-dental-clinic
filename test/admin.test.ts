@@ -377,3 +377,25 @@ test('a 15-minute appointment gets the one-line block with the full text on hove
   assert.match(block, new RegExp(`ad-appt-tip" aria-hidden="true">${start} Kurz Gast · Kurzbehandlung · Bestätigt`))
   assert.match(html, /\.ad-appt-short:hover \.ad-appt-tip, \.ad-appt-short:focus-visible \.ad-appt-tip\{ display:block; \}/)
 })
+
+test('admin pages under the /app mount prefix keep links and forms under /app', async () => {
+  const app = await booted()
+  const shell = app.root.adminShell
+  const html = shell.layout({
+    request: new Request('https://box.example/app/admin'),
+    title: 'Übersicht',
+    active: 'dashboard',
+    user: { id: 1, email: 'team@praxis-muster.example', name: 'Team', role: 'admin', createdAt: '' },
+    body: '<a href="/admin/termine">Termine</a><form method="post" action="/admin/hero"></form>',
+    notice: null,
+  })
+  assert.match(html, /href="\/app\/admin\/termine"/)
+  assert.match(html, /action="\/app\/admin\/hero"/)
+  assert.match(html, /href="\/app\/admin"/)
+  assert.match(html, /href="\/app\/admin\/zeiten"/)
+  assert.equal(shell.prefixOf(new Request('https://box.example/app/admin/termine')), '/app')
+  assert.equal(shell.prefixOf(new Request('https://box.example/admin/termine')), '')
+  assert.equal(shell.prefixOf(new Request('https://box.example/app')), '/app')
+  const login = shell.publicLayout(new Request('https://box.example/app/admin/anmeldung'), 'Anmeldung', '<form method="post" action="/admin/anmeldung"></form>')
+  assert.match(login, /action="\/app\/admin\/anmeldung"/)
+})

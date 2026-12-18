@@ -154,3 +154,52 @@ test('pages follow the public origin when a reverse proxy reports one', async ()
   const html = await (await get(app, '/robots.txt')).text()
   assert.match(html, /Sitemap: http:\/\/localhost\/sitemap\.xml/)
 })
+
+test('pages served under the /app mount prefix (frame, WebBoxes box) keep every link, form and asset under /app', async () => {
+  const app = await booted()
+  const site = app.root.site
+  const [texts, info, opening] = await Promise.all([site.texts('de'), app.root.practice.info(), app.root.practice.openingHours()])
+  const request = new Request('https://box.example/app/team')
+  const html = site.page({
+    request,
+    locale: 'de',
+    texts,
+    info,
+    opening,
+    active: 'team',
+    altPath: '/en/team',
+    title: 'Team',
+    body: '<a href="/leistungen">Leistungen</a><form method="post" action="/api/consent"><button type="submit">OK</button></form><div style="background-image:url(\'/media/hero-poster.svg\')"></div>',
+  })
+  assert.match(html, /href="\/app\/team"/)
+  assert.match(html, /href="\/app\/termin"/)
+  assert.match(html, /href="\/app\/leistungen"/)
+  assert.match(html, /action="\/app\/api\/consent"/)
+  assert.match(html, /href="\/app\/favicon\.svg"/)
+  assert.match(html, /url\('\/app\/media\/hero-poster\.svg'\)/)
+  assert.match(html, /rel="canonical" href="https:\/\/box\.example\/app\/team"/)
+  assert.match(html, /hreflang="en" href="https:\/\/box\.example\/app\/en\/team"/)
+  assert.doesNotMatch(html, /href="\/(?!\/)(?!app\/)/)
+
+  const standalone = site.page({
+    request: new Request('http://localhost/team'),
+    locale: 'de',
+    texts,
+    info,
+    opening,
+    active: 'team',
+    altPath: '/en/team',
+    title: 'Team',
+    body: '<a href="/leistungen">Leistungen</a>',
+  })
+  assert.match(standalone, /href="\/leistungen"/)
+  assert.doesNotMatch(standalone, /\/app\//)
+})
+
+test('the site origin is https on a public host behind a TLS proxy and http on localhost', async () => {
+  const app = await booted()
+  assert.equal(app.root.site.originOf(new Request('http://localhost/')), 'http://localhost')
+  assert.equal(app.root.site.originOf(new Request('http://dental-clinic-proof.webboxes.ai/app')), 'https://dental-clinic-proof.webboxes.ai')
+  assert.equal(app.root.site.originOf(new Request('http://127.0.0.1:3345/')), 'http://127.0.0.1:3345')
+  assert.equal(app.root.site.originOf(new Request('http://praxis.example/', { headers: { 'x-forwarded-proto': 'https' } })), 'https://praxis.example')
+})

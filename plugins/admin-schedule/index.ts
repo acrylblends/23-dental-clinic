@@ -127,9 +127,9 @@ export function apply(ctx: Context): void {
     }
     try {
       await practice.replaceOpeningHours(rows)
-      return c.redirect(shell.urlWithNotice('/admin/zeiten', 'ok', 'Ordinationszeiten gespeichert.'), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'ok', 'Ordinationszeiten gespeichert.'), 303)
     } catch (error) {
-      if (error instanceof PracticeError) return c.redirect(shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
+      if (error instanceof PracticeError) return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
       throw error
     }
   })
@@ -138,9 +138,9 @@ export function apply(ctx: Context): void {
     const form = await c.req.parseBody()
     try {
       await practice.addClosure({ dateFrom: formText(form, 'dateFrom'), dateTo: formText(form, 'dateTo'), label: formText(form, 'label') })
-      return c.redirect(shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre hinzugefügt.'), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre hinzugefügt.'), 303)
     } catch (error) {
-      if (error instanceof PracticeError) return c.redirect(shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
+      if (error instanceof PracticeError) return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
       throw error
     }
   })
@@ -148,7 +148,7 @@ export function apply(ctx: Context): void {
   app.post('/zeiten/sperren/:id/loeschen', shell.guard(), async (c) => {
     const id = Number(c.req.param('id'))
     await practice.removeClosure(id)
-    return c.redirect(shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre entfernt.'), 303)
+    return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre entfernt.'), 303)
   })
 
   app.post('/zeiten/blocks', shell.guard(), async (c) => {
@@ -161,9 +161,9 @@ export function apply(ctx: Context): void {
         end: formText(form, 'end'),
         reason: formText(form, 'reason'),
       })
-      return c.redirect(shell.urlWithNotice('/admin/zeiten', 'ok', 'Zeit gesperrt.'), 303)
+      return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'ok', 'Zeit gesperrt.'), 303)
     } catch (error) {
-      if (error instanceof PracticeError) return c.redirect(shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
+      if (error instanceof PracticeError) return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'error', error.message), 303)
       throw error
     }
   })
@@ -171,7 +171,7 @@ export function apply(ctx: Context): void {
   app.post('/zeiten/blocks/:id/loeschen', shell.guard(), async (c) => {
     const id = Number(c.req.param('id'))
     await practice.removeBlock(id)
-    return c.redirect(shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre entfernt.'), 303)
+    return shell.redirect(c, shell.urlWithNotice('/admin/zeiten', 'ok', 'Sperre entfernt.'), 303)
   })
 
   const scheduleEditor = async (
@@ -267,7 +267,7 @@ export function apply(ctx: Context): void {
     if (error !== '') return scheduleEditor(c, id, keep, error)
     try {
       await practice.replacePractitionerSchedule(id, windows, breaks)
-      return c.redirect(shell.urlWithNotice(`/admin/zeiten/mitarbeiter/${id}`, 'ok', 'Arbeitszeiten gespeichert.'), 303)
+      return shell.redirect(c, shell.urlWithNotice(`/admin/zeiten/mitarbeiter/${id}`, 'ok', 'Arbeitszeiten gespeichert.'), 303)
     } catch (cause) {
       if (cause instanceof PracticeError) return scheduleEditor(c, id, keep, cause.message)
       throw cause

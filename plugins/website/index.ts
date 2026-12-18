@@ -25,7 +25,7 @@ import {
   type Ctx,
   type PageRender,
 } from './pages.ts'
-import { escapeHtml, SiteService, type PageKey } from './site.ts'
+import { escapeHtml, requestPrefix, SiteService, type PageKey } from './site.ts'
 
 export { SiteService } from './site.ts'
 export * from './site.ts'
@@ -64,7 +64,13 @@ export function apply(ctx: Context): void {
   const publicOrigin = process.env.PUBLIC_ORIGIN
   const app = new Acryl()
   app.use(trimTrailingSlash())
-  app.use(csrf(publicOrigin !== undefined && publicOrigin !== '' ? { origin: [publicOrigin.replace(/\/+$/, '')] } : undefined))
+  app.use(
+    csrf(
+      publicOrigin !== undefined && publicOrigin !== ''
+        ? { origin: [publicOrigin.replace(/\/+$/, '')] }
+        : { origin: (origin, c) => origin === site.originOf(c.req.raw) || origin === new URL(c.req.url).origin },
+    ),
+  )
   app.use(async (c, next) => {
     await next()
     if (c.res.headers.get('content-type')?.includes('text/html') === true) {
@@ -82,6 +88,7 @@ export function apply(ctx: Context): void {
       ctx.practice.practitioners({ activeOnly: true }),
       ctx.practice.hero(),
     ])
+    const prefix = requestPrefix(request)
     return {
       site,
       texts,
@@ -93,7 +100,7 @@ export function apply(ctx: Context): void {
       hero,
       consent: site.consentOf(request),
       path: new URL(request.url).pathname,
-      origin: site.originOf(request),
+      origin: site.originOf(request) + prefix,
     }
   }
 
@@ -174,11 +181,13 @@ export function apply(ctx: Context): void {
       httpOnly: true,
       secure,
     })
-    return c.redirect(ctx.legal.safeRedirect(form.redirect, '/'), 303)
+    const prefix = requestPrefix(c.req.raw)
+    return c.redirect(ctx.legal.safeRedirect(form.redirect, prefix === '' ? '/' : prefix), 303)
   })
 
   app.get('/sitemap.xml', async (c) => {
-    const origin = site.originOf(c.req.raw)
+    const prefix = requestPrefix(c.req.raw)
+    const origin = site.originOf(c.req.raw) + prefix
     const treatments = await ctx.practice.treatments({ activeOnly: true })
     const entries: string[] = []
     const row = (de: string, en: string) => {
@@ -194,8 +203,9 @@ export function apply(ctx: Context): void {
   })
 
   app.get('/robots.txt', (c) => {
+    const prefix = requestPrefix(c.req.raw)
     const origin = site.originOf(c.req.raw)
-    return c.body(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${origin}/sitemap.xml\n`, 200, {
+    return c.body(`User-agent: *\nAllow: ${prefix === '' ? '/' : prefix}\nDisallow: ${prefix}/admin\nSitemap: ${origin}${prefix}/sitemap.xml\n`, 200, {
       'content-type': 'text/plain; charset=utf-8',
     })
   })
