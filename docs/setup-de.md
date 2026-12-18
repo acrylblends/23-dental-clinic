@@ -136,13 +136,21 @@ Das sind zwei getrennte Dinge.
 - "Darf behandeln": anhaken, welche Leistungen diese Person durchführen darf. Nichts angekreuzt bedeutet alle Leistungen.
 - Reihenfolge und Haken "Aktiv". Nicht benötigte Demo-Profile abwählen (inaktiv), sie verschwinden dann aus der Website und aus der Online-Buchung.
 
-"Profil speichern". Änderungen gelten sofort.
+"Profil speichern". Änderungen gelten sofort. Die Seite des Profils hat außerdem eine Schaltfläche "Arbeitszeiten", die direkt zu den Arbeitszeiten dieser Person führt.
 
-<img src="admin-practitioners-light-1440.png" alt="Behandler:innen-Profil bearbeiten: Name, Titel, Rollen, Schwerpunkte, Biografien, erlaubte Behandlungen, Reihenfolge, Aktiv" width="720">
+<img src="admin-practitioners-light-1440.png" alt="Behandler:innen-Profil bearbeiten: Name, Titel, Rollen, Schwerpunkte, Biografien, erlaubte Behandlungen, Reihenfolge, Aktiv, Link zu Arbeitszeiten" width="720">
 
-Die drei vorhandenen Profile reichen für Inhaber:in, Zahnarzt/Zahnärztin und Prophylaxe. Weitere Profile lassen sich derzeit noch nicht im Admin anlegen; sagen Sie Bescheid, wenn die Praxis mehr als drei Personen braucht.
+Für weitere Personen (mehr als drei) im Abschnitt "Behandler:innen" auf "＋ Neue Behandler:in" klicken, das Formular ausfüllen (Name ist Pflicht, alles andere wie oben) und "Profil anlegen" klicken. Die Kennung für die Adresse wird aus dem Namen gebildet; bei gleichem Namen wird automatisch eine Nummer angehängt. Danach öffnet sich das neue Profil: Über "Arbeitszeiten" (oder "Zeiten & Sperren > Arbeitszeiten & Pausen") tragen Sie die Arbeitszeiten ein. Ohne Arbeitszeiten erscheint die Person nicht in der Online-Buchung; auf der Team-Seite ist sie, solange sie aktiv ist, sofort sichtbar.
 
-**Team-Zugänge** (Anmeldung für die Verwaltung): Im Abschnitt "Team" Name, E-Mail, ein Passwort (mindestens 8 Zeichen) und die Rolle wählen: "Team" für Mitarbeitende, "Administrator" für Personen, die Konten anlegen und alles ändern dürfen. "Konto anlegen". Die Person kann sich sofort unter `/admin/anmeldung` anmelden. Ein Passwort-Zurücksetzen per E-Mail gibt es noch nicht; ein neues Konto kann nur über die Verwaltung angelegt werden.
+<img src="admin-practitioner-new-light-1440.png" alt="Neue Behandler:in anlegen: leeres Profilformular mit erlaubten Behandlungen, Reihenfolge und Aktiv" width="720">
+
+**Team-Zugänge** (Anmeldung für die Verwaltung): Im Abschnitt "Team" Name, E-Mail, ein Passwort (mindestens 8 Zeichen) und die Rolle wählen: "Team" für Mitarbeitende, "Administrator" für Personen, die Konten anlegen und alles ändern dürfen. "Konto anlegen". Die Person kann sich sofort unter `/admin/anmeldung` anmelden.
+
+**Passwort vergessen?** Auf der Anmeldeseite unter `/admin/anmeldung` führt der Link "Passwort vergessen?" zur Seite `/admin/passwort-vergessen`. Dort die E-Mail-Adresse des Team-Kontos eingeben und "Link anfordern" klicken. Die App sendet eine E-Mail mit einem Link zum Setzen eines neuen Passworts. Der Link ist 30 Minuten gültig, nur einmal verwendbar und öffnet `/admin/passwort-neu`; nach dem Speichern werden alle laufenden Anmeldungen des Kontos abgemeldet. Die Antwort lautet immer gleich ("Wenn ein Konto mit dieser E-Mail-Adresse existiert ..."), damit fremde Personen nicht erfahren, welche Adressen registriert sind; für dieselbe Adresse wird innerhalb einer Minute nur eine E-Mail verschickt. Der Versand läuft über denselben Weg wie die Patienten-E-Mails (WebBoxes-Mail-Connector oder SMTP). Solange nur der lokale Ausgangskorb aktiv ist (Hinweis auf der Übersicht), kommt keine E-Mail an; richten Sie den Versand wie in Schritt 10 beschrieben ein, bevor das Team den Link braucht. Ein Konto löschen oder ein Passwort direkt in der Verwaltung ändern ist noch nicht möglich.
+
+<img src="admin-forgot-light-1440.png" alt="Passwort vergessen: E-Mail-Adresse eingeben und Link anfordern" width="720">
+
+<img src="admin-reset-light-1440.png" alt="Neues Passwort setzen über den einmaligen Link" width="720">
 
 **Arbeitszeiten** jeder Person werden nicht hier, sondern unter "Zeiten & Sperren > Arbeitszeiten & Pausen" gepflegt (Schritt 5).
 
@@ -271,9 +279,8 @@ Im WebBoxes-Betrieb kann der Box-Agent Änderungen an Texten und Einstellungen v
 
 ## Was heute noch nicht im Admin geht
 
-- Weitere Behandler:innen-Profile anlegen (die drei vorhandenen Profile lassen sich umbenennen, bearbeiten und inaktiv schalten).
 - Eigene Bilder außer dem Hero-Video hochladen und ersetzen (Teamfotos, Praxisräume, Alt-Texte).
-- Passwort zurücksetzen per E-Mail und Konten löschen.
+- Konten löschen oder die Rolle eines bestehenden Kontos ändern.
 - Eingehende E-Mails an eine eigene Box-Adresse.
 
 ## Daten und Sicherung

@@ -136,13 +136,21 @@ These are two separate things.
 - "Darf behandeln": tick which treatments this person may carry out. Nothing ticked means all treatments.
 - Order and the "Aktiv" checkbox. Untick demo profiles that are not needed; they disappear from the website and from online booking.
 
-"Profil speichern". Changes apply at once.
+"Profil speichern". Changes apply at once. The profile page also has an "Arbeitszeiten" button that goes straight to this person's working hours.
 
-<img src="admin-practitioners-light-1440.png" alt="Practitioner profile editor: name, title, roles, focus areas, biographies, allowed treatments, order, active" width="720">
+<img src="admin-practitioners-light-1440.png" alt="Practitioner profile editor: name, title, roles, focus areas, biographies, allowed treatments, order, active, link to working hours" width="720">
 
-The three existing profiles are enough for the owner, a dentist and prophylaxis. Further profiles cannot be created in the admin yet; tell us if the practice needs more than three people.
+For more people (more than three) click "＋ Neue Behandler:in" in the section "Behandler:innen", fill in the form (name required, the rest as above) and click "Profil anlegen". The id for the address is derived from the name; a number is appended if the name repeats. Then the new profile opens: via "Arbeitszeiten" (or "Zeiten & Sperren > Arbeitszeiten & Pausen") enter the working hours. Without working hours the person does not appear in online booking; on the team page they are visible at once while active.
 
-**Team accounts** (sign-in for the admin): in the section "Team" enter name, email, a password (at least 8 characters) and choose the role: "Team" for staff, "Administrator" for people who create accounts and may change everything. "Konto anlegen". The person can sign in at `/admin/anmeldung` at once. A self-service password reset by email does not exist yet; a new account can only be created in the admin.
+<img src="admin-practitioner-new-light-1440.png" alt="Add a practitioner: empty profile form with allowed treatments, order and active" width="720">
+
+**Team accounts** (sign-in for the admin): in the section "Team" enter name, email, a password (at least 8 characters) and choose the role: "Team" for staff, "Administrator" for people who create accounts and may change everything. "Konto anlegen". The person can sign in at `/admin/anmeldung` at once.
+
+**Forgot password?** On the sign-in page at `/admin/anmeldung` the link "Passwort vergessen?" opens `/admin/passwort-vergessen`. Enter the email address of the team account and click "Link anfordern". The app sends an email with a link to set a new password. The link is valid for 30 minutes, works once and opens `/admin/passwort-neu`; saving the new password signs out every active session of the account. The answer is always the same ("Wenn ein Konto mit dieser E-Mail-Adresse existiert ...") so strangers cannot learn which addresses are registered; for the same address only one email is sent per minute. Delivery uses the same route as the patient emails (WebBoxes mail connector or SMTP). While only the local outbox is active (the dashboard says so), no email arrives; set delivery up as described in step 10 before the team needs the link. Deleting an account or changing a password directly in the admin is not possible yet.
+
+<img src="admin-forgot-light-1440.png" alt="Forgot password: enter the email address and request a link" width="720">
+
+<img src="admin-reset-light-1440.png" alt="Set a new password through the single-use link" width="720">
 
 **Working hours** of each person are not edited here but under "Zeiten & Sperren > Arbeitszeiten & Pausen" (step 5).
 
@@ -271,9 +279,8 @@ Inside WebBoxes the box agent can propose changes to texts and settings (tools `
 
 ## What the admin cannot do yet
 
-- Create further practitioner profiles (the three existing profiles can be renamed, edited and deactivated).
 - Upload and replace own images besides the hero video (team photos, practice rooms, alt texts).
-- Reset a password by email or delete accounts.
+- Delete accounts or change the role of an existing account.
 - Receive incoming email at a box's own address.
 
 ## Data and backup

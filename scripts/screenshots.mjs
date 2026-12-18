@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const BASE = (process.env.BASE_URL ?? 'http://127.0.0.1:3345').replace(/\/+$/, '')
@@ -126,6 +127,27 @@ async function loginOrSetup() {
   })
   if (setup.status !== 303) throw new Error(`could not create the admin account (${String(setup.status)})`)
   return (setup.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+}
+
+/** Requests a password reset for the admin account and reads the emailed link from the outbox SQLite file (DENTAL_DB); returns the path with token. */
+async function requestResetLink() {
+  await fetch(`${BASE}/admin/passwort-vergessen`, {
+    method: 'POST',
+    headers: { origin: BASE, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ email: ADMIN_EMAIL }),
+    redirect: 'manual',
+  })
+  if (!process.env.DENTAL_DB) return undefined
+  const db = new DatabaseSync(process.env.DENTAL_DB, { readOnly: true })
+  try {
+    const row = db.prepare("SELECT text FROM mail_outbox WHERE kind = 'password_reset' ORDER BY id DESC LIMIT 1").get()
+    const match = row === undefined ? null : /(https?:\/\/[^\s]+\/admin\/passwort-neu\?token=[A-Za-z0-9_-]+)/.exec(String(row.text))
+    if (match === null) return undefined
+    const url = new URL(match[1])
+    return `${url.pathname}${url.search}`
+  } finally {
+    db.close()
+  }
 }
 
 /** Finds the first free date for a treatment that has slots, from the booking page HTML, and the slots of that day. */
@@ -282,7 +304,16 @@ try {
   await browser.clearCookies()
   await browser.colorScheme('light')
   await browser.goto('/admin/anmeldung')
-  await take('admin-login-light-1440.png', 'Practice admin sign-in; the first visit creates the first admin account at /admin/einrichten')
+  await take('admin-login-light-1440.png', 'Practice admin sign-in; the first visit creates the first admin account at /admin/einrichten; "Passwort vergessen?" starts an emailed reset')
+  await browser.goto('/admin/passwort-vergessen')
+  await take('admin-forgot-light-1440.png', 'Password reset: the team member enters their email address and gets a single-use link valid for 30 minutes (the answer is the same for unknown addresses)')
+  const resetPath = await requestResetLink()
+  if (resetPath === undefined) {
+    console.log('skip admin-reset-light-1440.png: start the app with DENTAL_DB set to its SQLite file so the script can read the emailed link from the outbox')
+  } else {
+    await browser.goto(resetPath)
+    await take('admin-reset-light-1440.png', 'The reset link opens the form for a new password; the link works once and expires after 30 minutes')
+  }
 
   await browser.setCookie('sid', adminSid)
   await browser.goto('/admin')
@@ -304,7 +335,9 @@ try {
   await browser.goto('/admin/leistungen')
   await take('admin-treatments-light-1440.png', 'Treatments admin: every treatment with duration, cost note, online booking and order, and the editor behind each one', { fullPage: true })
   await browser.goto('/admin/einstellungen/behandler/muster')
-  await take('admin-practitioners-light-1440.png', 'A practitioner profile: name, role and biography in German and English, allowed treatments, order and active switch', { fullPage: true })
+  await take('admin-practitioners-light-1440.png', 'A practitioner profile: name, role and biography in German and English, allowed treatments, order, active switch and the link to working hours', { fullPage: true })
+  await browser.goto('/admin/einstellungen/behandler/neu')
+  await take('admin-practitioner-new-light-1440.png', 'Adding a fourth practitioner profile: the form creates the profile, then working hours are set under Zeiten & Sperren', { fullPage: true })
   await browser.goto('/admin/inhalte')
   await take('admin-content-light-1440.png', 'Content admin: every page and text grouped, the hero video source (YouTube link, uploaded file or none), start second and loop', { fullPage: true })
   await browser.goto('/admin/inhalte?gruppe=startseite')
