@@ -58,27 +58,57 @@ export function apply(ctx: Context): void {
   const render = (c: RouteContext<AdminEnv>, title: string, body: string, notice?: Parameters<typeof shell.layout>[0]['notice']) =>
     shell.layout({ request: c.req.raw, title, active: 'einstellungen', user: c.get('user'), body, notice: notice ?? shell.noticeFrom(c.req.raw) })
 
-  const practitionerForm = async (id: string, values?: { name: string; title: string; roleDe: string; roleEn: string; specialtyDe: string; specialtyEn: string; bioDe: string; bioEn: string; treatmentIds: string[]; sort: string; active: boolean }, error = ''): Promise<string | undefined> => {
-    const existing = await practice.practitioner(id)
-    if (existing === undefined) return undefined
+  interface PractitionerValues {
+    name: string
+    title: string
+    roleDe: string
+    roleEn: string
+    specialtyDe: string
+    specialtyEn: string
+    bioDe: string
+    bioEn: string
+    treatmentIds: string[]
+    sort: string
+    active: boolean
+  }
+
+  const valuesFromForm = (form: Record<string, unknown>): PractitionerValues => ({
+    name: formText(form, 'name'),
+    title: formText(form, 'title'),
+    roleDe: formText(form, 'roleDe'),
+    roleEn: formText(form, 'roleEn'),
+    specialtyDe: formText(form, 'specialtyDe'),
+    specialtyEn: formText(form, 'specialtyEn'),
+    bioDe: formText(form, 'bioDe'),
+    bioEn: formText(form, 'bioEn'),
+    treatmentIds: formList(form, 'treatmentIds'),
+    sort: formText(form, 'sort') || '0',
+    active: formText(form, 'active') !== '',
+  })
+
+  const valuesFromPractitioner = (item: Awaited<ReturnType<typeof practice.practitioner>>): PractitionerValues => ({
+    name: item!.name,
+    title: item!.title,
+    roleDe: item!.roleDe,
+    roleEn: item!.roleEn,
+    specialtyDe: item!.specialtyDe,
+    specialtyEn: item!.specialtyEn,
+    bioDe: item!.bioDe,
+    bioEn: item!.bioEn,
+    treatmentIds: [...item!.treatmentIds],
+    sort: String(item!.sort),
+    active: item!.active,
+  })
+
+  const practitionerFormHtml = async (id: string | undefined, v: PractitionerValues, error = ''): Promise<string> => {
     const treatments = await practice.treatments()
-    const v = values ?? {
-      name: existing.name,
-      title: existing.title,
-      roleDe: existing.roleDe,
-      roleEn: existing.roleEn,
-      specialtyDe: existing.specialtyDe,
-      specialtyEn: existing.specialtyEn,
-      bioDe: existing.bioDe,
-      bioEn: existing.bioEn,
-      treatmentIds: [...existing.treatmentIds],
-      sort: String(existing.sort),
-      active: existing.active,
-    }
+    const isNew = id === undefined
+    const action = isNew ? '/admin/einstellungen/behandler/neu' : `/admin/einstellungen/behandler/${esc(id)}`
+    const scheduleLink = isNew ? '' : `<a class="ad-btn ad-btn-outline" href="/admin/zeiten/mitarbeiter/${esc(id)}">Arbeitszeiten</a>`
     return `
-      <div class="ad-page-head"><div><h1>${esc(v.name)}</h1><p>Profil auf der Team-Seite und was diese Person behandeln darf.</p></div><a class="ad-btn ad-btn-outline" href="/admin/einstellungen">← Einstellungen</a></div>
+      <div class="ad-page-head"><div><h1>${isNew ? 'Neue Behandler:in' : esc(v.name)}</h1><p>Profil auf der Team-Seite und was diese Person behandeln darf.${isNew ? ' Nach dem Anlegen legen Sie unter Arbeitszeiten fest, wann die Person arbeitet.' : ''}</p></div><div class="ad-actions">${scheduleLink}<a class="ad-btn ad-btn-outline" href="/admin/einstellungen">← Einstellungen</a></div></div>
       ${error === '' ? '' : `<div class="ad-notice ad-notice-error" role="alert">${esc(error)}</div>`}
-      <form method="post" action="/admin/einstellungen/behandler/${esc(id)}" class="ad-card">
+      <form method="post" action="${action}" class="ad-card">
         <div class="ad-grid ad-grid-2">
           <div class="ad-field"><label for="pr-name">Name</label><input id="pr-name" type="text" name="name" required maxlength="120" value="${esc(v.name)}"></div>
           <div class="ad-field"><label for="pr-title">Titel (z. B. Zahnärztin)</label><input id="pr-title" type="text" name="title" maxlength="120" value="${esc(v.title)}"></div>
@@ -98,9 +128,48 @@ export function apply(ctx: Context): void {
           <div class="ad-field" style="max-width:180px"><label for="pr-sort">Reihenfolge</label><input id="pr-sort" type="number" name="sort" value="${esc(v.sort)}"></div>
           <label class="ad-check"><input type="checkbox" name="active" value="1"${v.active ? ' checked' : ''}><span>Aktiv (auf der Website und bei der Online-Buchung sichtbar)</span></label>
         </div>
-        <div class="ad-actions"><button class="ad-btn ad-btn-primary" type="submit">Profil speichern</button><a class="ad-btn ad-btn-outline" href="/admin/einstellungen">Abbrechen</a></div>
+        <div class="ad-actions"><button class="ad-btn ad-btn-primary" type="submit">${isNew ? 'Profil anlegen' : 'Profil speichern'}</button><a class="ad-btn ad-btn-outline" href="/admin/einstellungen">Abbrechen</a></div>
       </form>`
   }
+
+  const practitionerForm = async (id: string, values?: PractitionerValues, error = ''): Promise<string | undefined> => {
+    const existing = await practice.practitioner(id)
+    if (existing === undefined) return undefined
+    return practitionerFormHtml(id, values ?? valuesFromPractitioner(existing), error)
+  }
+
+  app.get('/einstellungen/behandler/neu', shell.guard(), async (c) => {
+    const practitioners = await practice.practitioners()
+    const nextSort = practitioners.reduce((max, item) => Math.max(max, item.sort), 0) + 1
+    const html = await practitionerFormHtml(undefined, { name: '', title: '', roleDe: '', roleEn: '', specialtyDe: '', specialtyEn: '', bioDe: '', bioEn: '', treatmentIds: [], sort: String(nextSort), active: true })
+    return c.html(render(c, 'Neue Behandler:in', html))
+  })
+
+  app.post('/einstellungen/behandler/neu', shell.guard(), async (c) => {
+    const form = await c.req.parseBody()
+    const values = valuesFromForm(form)
+    try {
+      const sort = Number(values.sort)
+      if (!Number.isInteger(sort)) throw new Error('Die Reihenfolge muss eine ganze Zahl sein.')
+      const created = await practice.createPractitioner({
+        name: values.name,
+        title: values.title,
+        roleDe: values.roleDe,
+        roleEn: values.roleEn,
+        specialtyDe: values.specialtyDe,
+        specialtyEn: values.specialtyEn,
+        bioDe: values.bioDe,
+        bioEn: values.bioEn,
+        treatmentIds: values.treatmentIds,
+        sort,
+        active: values.active,
+      })
+      return shell.redirect(c, shell.urlWithNotice(`/admin/einstellungen/behandler/${created.id}`, 'ok', 'Profil angelegt. Legen Sie jetzt unter Arbeitszeiten fest, wann diese Person arbeitet.'))
+    } catch (error) {
+      const html = await practitionerFormHtml(undefined, values, error instanceof Error ? error.message : 'Anlegen fehlgeschlagen.')
+      return c.html(render(c, 'Neue Behandler:in', html, null), 400)
+    }
+  })
 
   app.get('/einstellungen/behandler/:id', shell.guard(), async (c) => {
     const id = c.req.param('id') ?? ''
@@ -112,19 +181,7 @@ export function apply(ctx: Context): void {
   app.post('/einstellungen/behandler/:id', shell.guard(), async (c) => {
     const id = c.req.param('id') ?? ''
     const form = await c.req.parseBody()
-    const values = {
-      name: formText(form, 'name'),
-      title: formText(form, 'title'),
-      roleDe: formText(form, 'roleDe'),
-      roleEn: formText(form, 'roleEn'),
-      specialtyDe: formText(form, 'specialtyDe'),
-      specialtyEn: formText(form, 'specialtyEn'),
-      bioDe: formText(form, 'bioDe'),
-      bioEn: formText(form, 'bioEn'),
-      treatmentIds: formList(form, 'treatmentIds'),
-      sort: formText(form, 'sort') || '0',
-      active: formText(form, 'active') !== '',
-    }
+    const values = valuesFromForm(form)
     try {
       const sort = Number(values.sort)
       if (!Number.isInteger(sort)) throw new Error('Die Reihenfolge muss eine ganze Zahl sein.')
@@ -172,8 +229,8 @@ export function apply(ctx: Context): void {
         </form>
       </section>
       <section class="ad-card">
-        <h2>Behandler:innen</h2>
-        <p style="color:var(--muted)">Die Profile auf der Team-Seite und ihre erlaubten Behandlungen. Die drei Demo-Profile werden für die Praxis umbenannt; nicht benötigte Profile schalten Sie inaktiv.</p>
+        <div class="ad-actions" style="justify-content:space-between;margin-bottom:.6rem"><h2 style="margin:0">Behandler:innen</h2><a class="ad-btn ad-btn-primary ad-btn-sm" href="/admin/einstellungen/behandler/neu">＋ Neue Behandler:in</a></div>
+        <p style="color:var(--muted)">Die Profile auf der Team-Seite und ihre erlaubten Behandlungen. Die Demo-Profile werden für die Praxis umbenannt oder inaktiv geschaltet; weitere Personen legen Sie mit "Neue Behandler:in" an und tragen danach unter Zeiten &amp; Sperren ihre Arbeitszeiten ein.</p>
         <div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Person</th><th>Behandlungen</th><th>Sort</th><th>Status</th><th></th></tr></thead><tbody>${practitionerRows}</tbody></table></div>
       </section>
       <section class="ad-card">

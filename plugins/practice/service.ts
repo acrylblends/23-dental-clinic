@@ -450,6 +450,82 @@ export class PracticeService {
     return next
   }
 
+  /** Creates a new practitioner profile. The id is derived from the name (umlauts transliterated) and made unique. */
+  async createPractitioner(input: {
+    name?: unknown
+    title?: unknown
+    roleDe?: unknown
+    roleEn?: unknown
+    specialtyDe?: unknown
+    specialtyEn?: unknown
+    bioDe?: unknown
+    bioEn?: unknown
+    treatmentIds?: readonly string[]
+    sort?: number
+    active?: boolean
+  }): Promise<Practitioner> {
+    const clean = (label: string, value: unknown, max: number): string => {
+      const text = typeof value === 'string' ? value.trim() : ''
+      if (text.length > max) throw new PracticeError('invalid', `${label} ist zu lang (höchstens ${String(max)} Zeichen).`)
+      return text
+    }
+    const name = clean('Name', input.name, 120)
+    if (name.length < 2) throw new PracticeError('invalid', 'Der Name ist erforderlich (höchstens 120 Zeichen).')
+    const title = clean('Titel', input.title, 120)
+    const roleDe = clean('Rolle (Deutsch)', input.roleDe, 200)
+    const roleEn = clean('Rolle (English)', input.roleEn, 200)
+    const specialtyDe = clean('Schwerpunkt (Deutsch)', input.specialtyDe, 300)
+    const specialtyEn = clean('Schwerpunkt (English)', input.specialtyEn, 300)
+    const bioDe = clean('Lebenslauf (Deutsch)', input.bioDe, 4000)
+    const bioEn = clean('Lebenslauf (English)', input.bioEn, 4000)
+    const treatmentIds = [...new Set(input.treatmentIds ?? [])]
+    const treatments = await this.treatments()
+    for (const treatmentId of treatmentIds) {
+      if (!treatments.some((item) => item.id === treatmentId))
+        throw new PracticeError('invalid', `Unbekannte Behandlung: ${treatmentId}.`)
+    }
+    const all = await this.practitioners()
+    const taken = new Set(all.map((item) => item.id))
+    let base = name
+      .toLowerCase()
+      .replaceAll('ä', 'ae')
+      .replaceAll('ö', 'oe')
+      .replaceAll('ü', 'ue')
+      .replaceAll('ß', 'ss')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40)
+      .replace(/-+$/g, '')
+    if (base === '') base = 'praktiker'
+    if (base === 'neu' || base === 'new') base = `${base}-profil`
+    let id = base
+    let suffix = 2
+    while (taken.has(id)) {
+      id = `${base.slice(0, 35)}-${String(suffix)}`
+      suffix += 1
+    }
+    const sort = input.sort ?? all.reduce((max, item) => Math.max(max, item.sort), 0) + 1
+    if (!Number.isInteger(sort)) throw new PracticeError('invalid', 'Die Reihenfolge muss eine ganze Zahl sein.')
+    const active = input.active ?? true
+    await this.db.run(
+      `INSERT INTO practitioners (id, name, title, role_de, role_en, specialty_de, specialty_en, bio_de, bio_en, treatment_ids, sort, active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      name,
+      title,
+      roleDe,
+      roleEn,
+      specialtyDe,
+      specialtyEn,
+      bioDe,
+      bioEn,
+      JSON.stringify(treatmentIds),
+      sort,
+      active ? 1 : 0,
+    )
+    return (await this.practitioner(id))!
+  }
+
   // ---- opening hours ----
   async openingHours(): Promise<OpeningRule[]> {
     const rows = await this.db.all<{ weekday: number; start_min: number; end_min: number }>(

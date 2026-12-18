@@ -416,3 +416,79 @@ test('demo bookings can be removed in the settings without touching real booking
   assert.equal(again.status, 303)
   assert.equal((await app.root.booking.list({ status: 'all' })).some((item) => demoIds.has(item.id)), false)
 })
+
+test('a fourth practitioner profile can be created, appears on the team page and gets working hours', async () => {
+  const app = await booted()
+  const cookie = await setupAdmin(app)
+  assert.match(await (await get(app, '/admin/einstellungen', cookie)).text(), /Neue Behandler:in/)
+  const form = await get(app, '/admin/einstellungen/behandler/neu', cookie)
+  assert.equal(form.status, 200)
+  const formHtml = await form.text()
+  assert.match(formHtml, /Neue Behandler:in/)
+  assert.match(formHtml, /Profil anlegen/)
+
+  const invalid = await post(app, '/admin/einstellungen/behandler/neu', {
+    name: 'A', title: '', roleDe: '', roleEn: '', specialtyDe: '', specialtyEn: '', bioDe: '', bioEn: '', sort: '4',
+  }, cookie)
+  assert.equal(invalid.status, 400)
+  assert.match(await invalid.text(), /Name ist erforderlich/)
+
+  const profile = {
+    name: 'Dr. Anna Müller',
+    title: 'Zahnärztin',
+    roleDe: 'Zahnärztin',
+    roleEn: 'Dentist',
+    specialtyDe: 'Prophylaxe',
+    specialtyEn: 'Prophylaxis',
+    bioDe: 'Kurze Biografie.',
+    bioEn: 'Short biography.',
+    treatmentIds: 'prophylaxe',
+    sort: '4',
+    active: '1',
+  }
+  const created = await post(app, '/admin/einstellungen/behandler/neu', profile, cookie)
+  assert.equal(created.status, 303)
+  assert.match(created.headers.get('location') ?? '', /^\/admin\/einstellungen\/behandler\/dr-anna-mueller\?ok=/)
+  const anna = await app.root.practice.practitioner('dr-anna-mueller')
+  assert.equal(anna?.name, 'Dr. Anna Müller')
+  assert.equal(anna?.roleEn, 'Dentist')
+  assert.deepEqual(anna?.treatmentIds, ['prophylaxe'])
+  assert.equal(anna?.active, true)
+  assert.match(await (await get(app, '/team')).text(), /Dr\. Anna Müller/)
+  assert.match(await (await app.root.router.request('/en/team')).text(), /Prophylaxis/)
+  assert.match(await (await get(app, '/admin/einstellungen/behandler/dr-anna-mueller', cookie)).text(), /Arbeitszeiten/)
+
+  // A second person with the same name gets a unique id.
+  const duplicate = await post(app, '/admin/einstellungen/behandler/neu', profile, cookie)
+  assert.equal(duplicate.status, 303)
+  assert.match(duplicate.headers.get('location') ?? '', /\/admin\/einstellungen\/behandler\/dr-anna-mueller-2\?ok=/)
+  assert.equal((await app.root.practice.practitioners()).length, 5)
+
+  // Without working hours the new person is never offered; she is eligible only for her allowed treatment.
+  await app.root.db.run('DELETE FROM bookings')
+  const date = await openDay(app, 2)
+  const prophylaxeBefore = await app.root.booking.availability({ treatmentId: 'prophylaxe', date })
+  assert.ok(prophylaxeBefore.practitioners.some((item) => item.id === 'dr-anna-mueller'))
+  assert.equal(prophylaxeBefore.result.kind, 'ok')
+  if (prophylaxeBefore.result.kind === 'ok') assert.equal(prophylaxeBefore.result.slots.some((slot) => slot.practitionerIds.includes('dr-anna-mueller')), false)
+  const kontrolle = await app.root.booking.availability({ treatmentId: 'kontrolle', date })
+  assert.equal(kontrolle.practitioners.some((item) => item.id === 'dr-anna-mueller'), false)
+
+  const schedule = await post(app, '/admin/zeiten/mitarbeiter/dr-anna-mueller', {
+    'sched-1-start': '', 'sched-1-end': '',
+    'sched-2-start': '08:00', 'sched-2-end': '12:00',
+    'sched-3-start': '', 'sched-3-end': '',
+    'sched-4-start': '', 'sched-4-end': '',
+    'sched-5-start': '', 'sched-5-end': '',
+    'sched-6-start': '', 'sched-6-end': '',
+    'sched-7-start': '', 'sched-7-end': '',
+  }, cookie)
+  assert.equal(schedule.status, 303)
+  assert.match(schedule.headers.get('location') ?? '', /ok=/)
+  const slots = await app.root.booking.availability({ treatmentId: 'prophylaxe', practitionerId: 'dr-anna-mueller', date })
+  assert.equal(slots.result.kind, 'ok')
+  if (slots.result.kind === 'ok') {
+    assert.ok(slots.result.slots.some((slot) => slot.startMin === 8 * 60))
+    assert.equal(slots.result.slots.every((slot) => slot.practitionerIds.includes('dr-anna-mueller')), true)
+  }
+})
