@@ -338,7 +338,7 @@ test('team accounts: scrypt hash, login, session and logout', async () => {
   assert.equal(user.email, 'team@praxis-muster.example')
   assert.equal(user.role, 'admin')
   await assert.rejects(auth.createUser({ email: 'team@praxis-muster.example', password: 'another long one' }), /bereits registriert/)
-  await assert.rejects(auth.createUser({ email: 'other@example.com', password: 'short' }), /mindestens 8 Zeichen/)
+  await assert.rejects(auth.createUser({ email: 'other@example.com', password: 'too shy' }), /mindestens 8 Zeichen/)
   assert.equal(await auth.verifyLogin('team@praxis-muster.example', 'wrong password'), undefined)
   const login = await auth.verifyLogin('TEAM@praxis-muster.example', 'richtig langes Passwort')
   assert.equal(login?.id, user.id)
